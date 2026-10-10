@@ -1,0 +1,160 @@
+import { useRef, type KeyboardEvent } from 'react';
+import type { Land } from '../api';
+import { useI18n } from '../i18n';
+import { BuildingArt, P, pointsToString } from '../art/buildings';
+
+const TILE = 75; // ground units per plot
+const HALF = TILE / 2;
+const SLAB = 2 * TILE + 22;
+
+function tileCenter(slot: number) {
+  const r = Math.floor(slot / 4);
+  const c = slot % 4;
+  return { r, c, u: (c - 1.5) * TILE, v: (r - 1.5) * TILE };
+}
+
+const BADGE_COLORS: Record<string, string> = {
+  LUMBERYARD: '#7b4a2a',
+  IRON_MINE: '#4f5a5e',
+  FARM: '#9a7a22',
+  MARKET: '#b23a2e',
+  WAREHOUSE: '#5a4630',
+  INFANTRY_BARRACKS: '#8c4a32',
+  CAVALRY_BARRACKS: '#34506e',
+  ARCHERY_RANGE: '#56662c',
+};
+
+// Deterministic decorative trees around the slab edge.
+const EDGE_TREES: [number, number, number][] = [
+  [-165, -120, 0.9], [-162, -40, 0.75], [-166, 60, 0.85], [-160, 140, 0.7],
+  [-120, -166, 0.8], [-20, -163, 0.7], [90, -166, 0.9], [150, -160, 0.75],
+];
+
+function Tree({ u, v, s }: { u: number; v: number; s: number }) {
+  const [x, y] = P(u, v);
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} aria-hidden="true">
+      <ellipse cx={0} cy={0} rx={9} ry={4} fill="#4d7a3c" opacity={0.35} />
+      <rect x={-1.5} y={-8} width={3} height={8} fill="#5a3a1e" />
+      <circle cx={0} cy={-14} r={9} fill="#4f8a4a" stroke="#2f5839" strokeWidth={1} />
+      <circle cx={-3} cy={-17} r={4} fill="#6aa35c" />
+    </g>
+  );
+}
+
+interface Props {
+  land: Land;
+  cityLabel: string;
+  selectedSlot: number | null;
+  onSelect: (slot: number) => void;
+}
+
+export function LandBoard({ land, cityLabel, selectedSlot, onSelect }: Props) {
+  const { t, td } = useI18n();
+  const refs = useRef<(SVGGElement | null)[]>([]);
+  const bySlot = new Map(land.buildings.map((b) => [b.slot, b]));
+  // Back-to-front draw order so taller art overlaps correctly.
+  const order = Array.from({ length: 16 }, (_, i) => i).sort((a, b) => {
+    const A = tileCenter(a);
+    const B = tileCenter(b);
+    return A.r + A.c - (B.r + B.c) || A.c - B.c;
+  });
+
+  const onKey = (slot: number) => (e: KeyboardEvent<SVGGElement>) => {
+    const { r, c } = tileCenter(slot);
+    let next: number | null = null;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelect(slot);
+      return;
+    }
+    if (e.key === 'ArrowUp' && r > 0) next = slot - 4;
+    if (e.key === 'ArrowDown' && r < 3) next = slot + 4;
+    if (e.key === 'ArrowLeft' && c > 0) next = slot - 1;
+    if (e.key === 'ArrowRight' && c < 3) next = slot + 1;
+    if (next !== null) {
+      e.preventDefault();
+      onSelect(next);
+      refs.current[next]?.focus();
+    }
+  };
+
+  const slab = [P(-SLAB, -SLAB), P(SLAB, -SLAB), P(SLAB, SLAB), P(-SLAB, SLAB)];
+  const depth = 18;
+
+  return (
+    <svg className="land-board" viewBox="-360 -250 720 470" role="group" aria-label={t('lands.boardLabel', { city: cityLabel })}>
+      <defs>
+        <radialGradient id="land-glow" cx="50%" cy="45%" r="60%">
+          <stop offset="0%" stopColor="#a7c47c" />
+          <stop offset="100%" stopColor="#7fa35a" />
+        </radialGradient>
+      </defs>
+      <ellipse cx={0} cy={depth + 40} rx={300} ry={50} fill="#3a2e22" opacity={0.07} />
+      {/* earthen slab sides */}
+      <polygon points={pointsToString([P(-SLAB, SLAB), P(SLAB, SLAB), P(SLAB, SLAB, -depth), P(-SLAB, SLAB, -depth)])} fill="#8a6a44" stroke="#5a4630" strokeWidth={1} />
+      <polygon points={pointsToString([P(SLAB, -SLAB), P(SLAB, SLAB), P(SLAB, SLAB, -depth), P(SLAB, -SLAB, -depth)])} fill="#a07d52" stroke="#5a4630" strokeWidth={1} />
+      <polygon points={pointsToString(slab)} fill="url(#land-glow)" stroke="#5f7e43" strokeWidth={1.4} />
+      {EDGE_TREES.map(([u, v, s]) => (
+        <Tree key={`${u},${v}`} u={u} v={v} s={s} />
+      ))}
+
+      {order.map((slot) => {
+        const { r, c, u, v } = tileCenter(slot);
+        const b = bySlot.get(slot);
+        const selected = slot === selectedSlot;
+        const inset = HALF - 3;
+        const tile = [P(u - inset, v - inset), P(u + inset, v - inset), P(u + inset, v + inset), P(u - inset, v + inset)];
+        const [cx, cy] = P(u, v);
+        const label = `${t('lands.plot', { n: slot + 1 })}, ${t('lands.plotPos', { r: r + 1, c: c + 1 })}: ${
+          b ? `${td(`building.${b.type}`)} ${t('lands.lv', { level: b.level })}` : t('lands.emptyPlot')
+        }`;
+        return (
+          <g
+            key={slot}
+            ref={(el) => {
+              refs.current[slot] = el;
+            }}
+            className={`plot${selected ? ' is-selected' : ''}${b ? ' is-built' : ' is-empty'}`}
+            role="button"
+            tabIndex={selected || (selectedSlot === null && slot === 0) ? 0 : -1}
+            aria-pressed={selected}
+            aria-label={label}
+            onClick={() => onSelect(slot)}
+            onKeyDown={onKey(slot)}
+          >
+            <polygon className="plot__tile" points={pointsToString(tile)} fill={(r + c) % 2 === 0 ? '#93b66d' : '#8aae64'} />
+            {!b && (
+              <g className="plot__empty" aria-hidden="true">
+                <polygon points={pointsToString([P(u - 18, v - 18), P(u + 18, v - 18), P(u + 18, v + 18), P(u - 18, v + 18)])} fill="none" stroke="#f3e9d2" strokeOpacity={0.7} strokeDasharray="4 4" strokeWidth={1.2} />
+                <path d={`M${cx - 5} ${cy}h10M${cx} ${cy - 5}v10`} stroke="#f3e9d2" strokeOpacity={0.8} strokeWidth={1.6} strokeLinecap="round" />
+              </g>
+            )}
+            {selected && <polygon className="plot__select" points={pointsToString(tile)} fill="#f6e3a8" fillOpacity={0.25} stroke="#c9a45c" strokeWidth={3} />}
+            {b && (
+              <g transform={`translate(${cx} ${cy}) scale(${1.08 + Math.min(b.level - 1, 4) * 0.03})`}>
+                <BuildingArt type={b.type} level={b.level} />
+              </g>
+            )}
+          </g>
+        );
+      })}
+
+      {/* level plaques on top of everything */}
+      <g pointerEvents="none" aria-hidden="true">
+        {land.buildings.map((b) => {
+          const { u, v } = tileCenter(b.slot);
+          const [x, y] = P(u + HALF - 10, v + HALF - 10);
+          return (
+            <g key={b.slot} transform={`translate(${x} ${y})`}>
+              <rect x={-10} y={-8} width={20} height={15} rx={3} fill={BADGE_COLORS[b.type] ?? '#3a2e22'} stroke="#f3e9d2" strokeWidth={1.4} />
+              <text x={0} y={3.5} textAnchor="middle" fontSize={10.5} fontWeight={700} fill="#fbf4e2" fontFamily="system-ui, sans-serif">
+                {b.level}
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    </svg>
+  );
+}

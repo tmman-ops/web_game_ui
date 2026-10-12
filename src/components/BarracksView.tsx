@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { api, UNIT_TIERS, UNIT_TYPES, type Catalog, type CatalogUnit, type City, type Land, type Me } from '../api';
+import { api, UNIT_TIERS, UNIT_TYPES, type Catalog, type CatalogRules, type CatalogUnit, type City, type Job, type Land, type Me } from '../api';
 import { useI18n } from '../i18n';
 import { UiIcon, UnitIcon } from '../art/icons';
 import { availableFor, canTrainTier, highestLevel, maxAffordable, shortfall, trainCost } from '../economy';
-import { CostList, EmptyState, FeedbackLine, LandPicker, Loading, MissingText, useFeedback } from './common';
+import { CostList, EmptyState, FeedbackLine, LandPicker, Loading, MissingText, useFeedback, useNow } from './common';
+import { estimatedTrainSeconds, JobTimer, jobsOf, secondsLeft, trainingQueue, useDueNotifier } from './EconomyJobs';
 import type { ActionResult } from '../useGame';
 
 const MAX_COUNT = 1000;
@@ -18,9 +19,11 @@ interface Props {
   act: (command: () => Promise<Me>) => Promise<ActionResult>;
   busy: boolean;
   onOpenWorld: () => void;
+  /** Called when a training countdown reaches zero so the parent can re-read /api/me. */
+  onJobDue?: () => void;
 }
 
-export function BarracksView({ me, catalog, cities, land, onSelectLand, act, busy, onOpenWorld }: Props) {
+export function BarracksView({ me, catalog, cities, land, onSelectLand, act, busy, onOpenWorld, onJobDue }: Props) {
   const { t, td, num } = useI18n();
   const [pick, setPick] = useState<{ type: string; tier: number }>({ type: 'INFANTRY', tier: 1 });
 
@@ -45,7 +48,12 @@ export function BarracksView({ me, catalog, cities, land, onSelectLand, act, bus
 
   const unitFor = (type: string, tier: number) => catalog.units.find((u) => u.type === type && u.tier === tier);
   const reserveOf = (type: string, tier: number) => land.soldiers.find((s) => s.type === type && s.tier === tier)?.count ?? 0;
+  const jobs = jobsOf(me);
+  const queuedOf = (type: string, tier: number) =>
+    jobs.filter((j) => j.kind === 'TRAIN' && j.landId === land.id && j.type === type && j.tier === tier).reduce((sum, j) => sum + (j.count ?? 0), 0);
   const selected = unitFor(pick.type, pick.tier);
+  const catalogTiers = [...new Set(catalog.units.map((u) => u.tier))].sort((a, b) => a - b);
+  const tiers: readonly number[] = catalogTiers.length > 0 ? catalogTiers : UNIT_TIERS;
 
   return (
     <div className="page">
@@ -62,7 +70,7 @@ export function BarracksView({ me, catalog, cities, land, onSelectLand, act, bus
         <div className="unit-matrix" role="grid" aria-label={t('barracks.title')}>
           <div className="unit-matrix__row unit-matrix__row--head" role="row">
             <span role="columnheader" />
-            {UNIT_TIERS.map((tier) => (
+            {tiers.map((tier) => (
               <span key={tier} role="columnheader" className="unit-matrix__tier">
                 {t('unit.tier', { tier })}
               </span>
@@ -79,11 +87,12 @@ export function BarracksView({ me, catalog, cities, land, onSelectLand, act, bus
                     {td(`building.${building}`)} · {level > 0 ? t('lands.lv', { level }) : '—'}
                   </span>
                 </div>
-                {UNIT_TIERS.map((tier) => {
+                {tiers.map((tier) => {
                   const unit = unitFor(type, tier);
                   const unlocked = !!unit && canTrainTier(land, unit);
                   const active = pick.type === type && pick.tier === tier;
                   const count = reserveOf(type, tier);
+                  const queued = queuedOf(type, tier);
                   return (
                     <button
                       key={tier}
@@ -103,6 +112,7 @@ export function BarracksView({ me, catalog, cities, land, onSelectLand, act, bus
                           <UiIcon kind="lock" size={11} /> {t('barracks.locked', { building: td(`building.${building}`), tier })}
                         </span>
                       )}
+                      {queued > 0 && <span className="unit-cell__meta unit-cell__queued num">{t('barracks.inTraining', { count: num(queued) })}</span>}
                     </button>
                   );
                 })}
@@ -112,7 +122,7 @@ export function BarracksView({ me, catalog, cities, land, onSelectLand, act, bus
         </div>
         <aside className="inspector inspector--train">
           {selected ? (
-            <TrainPanel key={`${land.id}-${selected.type}-${selected.tier}`} me={me} land={land} unit={selected} act={act} busy={busy} reserve={reserveOf(selected.type, selected.tier)} />
+            <TrainPanel key={`${land.id}-${selected.type}-${selected.tier}`} me={me} land={land} unit={selected} act={act} busy={busy} reserve={reserveOf(selected.type, selected.tier)} rules={(catalog as Partial<Catalog>).rules ?? null} jobs={jobs} onJobDue={onJobDue} />
           ) : (
             <p className="inspector__prompt">{t('barracks.selectUnit')}</p>
           )}
@@ -122,8 +132,12 @@ export function BarracksView({ me, catalog, cities, land, onSelectLand, act, bus
   );
 }
 
-function TrainPanel({ me, land, unit, act, busy, reserve }: { me: Me; land: Land; unit: CatalogUnit; act: Props['act']; busy: boolean; reserve: number }) {
-  const { t, td, num, error } = useI18n();
+function TrainPanel({ me, land, unit, act, busy, reserve, rules, jobs, onJobDue }: { me: Me; land: Land; unit: CatalogUnit; act: Props['act']; busy: boolean; reserve: number; rules: CatalogRules | null; jobs: Job[]; onJobDue?: () => void }) {
+  const { t, td, num, error, duration } = useI18n();
+  const now = useNow();
+  const queue = trainingQueue(jobs, land.id, unit.type);
+  useDueNotifier(queue, now, onJobDue);
+  const queueLeft = queue.reduce((max, j) => Math.max(max, secondsLeft(j, now)), 0);
   const [raw, setRaw] = useState('10');
   const [feedback, setFeedback] = useFeedback();
   const available = availableFor(me, land);
@@ -137,8 +151,15 @@ function TrainPanel({ me, land, unit, act, busy, reserve }: { me: Me; land: Land
 
   const train = async () => {
     const result = await act(() => api.train(land.id, unit.type, unit.tier, count));
-    if (result.ok) setFeedback({ kind: 'ok', text: t('barracks.trained', { count: num(count), unit: td(`unit.${unit.type}.${unit.tier}`) }) });
-    else setFeedback({ kind: 'error', text: error(result.error) });
+    if (result.ok) {
+      const batch = trainingQueue(jobsOf(result.me), land.id, unit.type).filter((j) => j.tier === unit.tier && j.count === count).pop();
+      setFeedback({
+        kind: 'ok',
+        text: batch
+          ? t('barracks.queued', { count: num(count), unit: td(`unit.${unit.type}.${unit.tier}`), time: duration(secondsLeft(batch, Date.now())) })
+          : t('barracks.trained', { count: num(count), unit: td(`unit.${unit.type}.${unit.tier}`) }),
+      });
+    } else setFeedback({ kind: 'error', text: error(result.error) });
   };
 
   return (
@@ -198,13 +219,35 @@ function TrainPanel({ me, land, unit, act, busy, reserve }: { me: Me; land: Land
             <CostList cost={total} available={available} />
           </div>
           {validCount && <MissingText cost={total} available={available} />}
+          {rules && validCount && (
+            <p className="hint">
+              {t('barracks.duration', { time: duration(estimatedTrainSeconds(rules, count)) })}
+              {queueLeft > 0 && ` ${t('barracks.afterQueue', { unit: td(`unit.${unit.type}`), time: duration(queueLeft) })}`}
+            </p>
+          )}
           <button type="button" className="btn btn--primary btn--block" disabled={busy || !validCount || !!missing} onClick={train}>
             {t('barracks.train')} {validCount ? num(count) : ''}
           </button>
         </>
       )}
       <FeedbackLine feedback={feedback} onDismiss={() => setFeedback(null)} />
-      <p className="hint">{t('alpha.instant')}</p>
+      {queue.length > 0 && (
+        <section className="train-queue" aria-label={t('barracks.queueTitle', { unit: td(`unit.${unit.type}`) })}>
+          <span className="section-label">{t('barracks.queueTitle', { unit: td(`unit.${unit.type}`) })}</span>
+          <ol className="job-list">
+            {queue.map((job) => (
+              <li key={job.id} className="job job--train">
+                <span className="job__icon" aria-hidden="true"><UnitIcon type={job.type ?? unit.type} tier={job.tier ?? 1} size={30} /></span>
+                <div className="job__body">
+                  <strong>{t('jobs.train', { count: num(job.count ?? 0), unit: td(`unit.${job.type}.${job.tier}`) })}</strong>
+                  <JobTimer job={job} now={now} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <p className="hint">{t('barracks.timedNote')}</p>
     </div>
   );
 }

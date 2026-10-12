@@ -1,0 +1,10 @@
+.simulator { height: 100dvh; overflow: auto; padding: 20px; }
+.simulator__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1500px; margin: 0 auto 24px; padding-bottom: 16px; border-bottom: 1px solid var(--brass); }
+.simulator__header strong { font: 700 26px var(--serif); color: var(--jade); }
+.simulator__header p { margin: 6px 0 0; font-size: 13px; }
+.simulator__header button { flex-shrink: 0; }
+.simulator main { max-width: 1500px; margin: auto; }
+@media (max-width: 650px) {
+  .simulator { padding: 10px; }
+  .simulator__header { align-items: start; }
+}

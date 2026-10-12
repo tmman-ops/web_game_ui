@@ -11,20 +11,33 @@ const proxy = {
   '/api': { target: apiTarget, changeOrigin: false },
 };
 
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    host: '127.0.0.1',
-    port: 5173,
-    strictPort: false,
-    proxy,
-  },
-  preview: {
-    host: '127.0.0.1',
-    port: 4173,
-    proxy,
-  },
-  test: {
-    include: ['src/**/*.test.ts'],
-  },
+export default defineConfig(({ mode }) => {
+  const simulator = mode === 'simulator';
+  const simulatorHostname = process.env.SIMULATOR_HOSTNAME
+    ?? (process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL).hostname : undefined);
+  return {
+    root: simulator ? 'simulator' : '.',
+    publicDir: simulator ? '../public' : 'public',
+    plugins: [react()],
+    build: {
+      outDir: simulator ? '../dist-simulator' : 'dist',
+      emptyOutDir: true,
+    },
+    server: {
+      host: '127.0.0.1',
+      port: simulator ? 5174 : 5173,
+      strictPort: simulator,
+      proxy: simulator ? undefined : proxy,
+    },
+    preview: {
+      host: '127.0.0.1',
+      port: simulator ? 4174 : 4173,
+      strictPort: simulator,
+      allowedHosts: simulator && simulatorHostname ? [simulatorHostname] : undefined,
+      proxy: simulator ? undefined : proxy,
+    },
+    test: {
+      include: ['src/**/*.test.ts'],
+    },
+  };
 });

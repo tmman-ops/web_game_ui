@@ -22,6 +22,7 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onManageLand: (landId: string) => void;
+  onOpenCity: () => void;
   act: (command: () => Promise<Me>) => Promise<ActionResult>;
   busy: boolean;
   authenticated: boolean;
@@ -70,13 +71,7 @@ export function WorldView(props: Props) {
           </span>
           <span className="map-legend__sep" aria-hidden="true" />
           <span className="legend-item legend-item--key">
-            <svg width="44" height="14" viewBox="0 0 44 14" aria-hidden="true">
-              <circle cx="5" cy="7" r="3.6" fill="#b4aa94" stroke="#2e261c" />
-              <circle cx="18" cy="7" r="5" fill="#b4aa94" stroke="#2e261c" />
-              <circle cx="18" cy="7" r="1.9" fill="#f3e9d2" />
-              <circle cx="35" cy="7" r="6.4" fill="#f3e9d2" stroke="#b8862f" />
-              <circle cx="35" cy="7" r="4.4" fill="#b4aa94" stroke="#2e261c" />
-            </svg>
+            {['village', 'town', 'castle'].map(tier => <img key={tier} src={`/cities/${tier}.webp`} width={24} height={24} style={{ objectFit: 'contain' }} alt="" />)}
             {t('world.multiplierKey')} 100 · 150 · 300%
           </span>
           {myCityIds.size > 0 && (
@@ -172,6 +167,7 @@ function CitySearch({
                 <span className="swatch" style={{ background: c.countryId ? colors.get(c.countryId) : NEUTRAL_COLOR }} />
                 <span className="city-row__name">{cityName(c)}</span>
                 <span className="city-row__alt">{cityAltName(c)}</span>
+                {c.battleActive && <span role="img" aria-label={t('city.battleActive')} title={t('city.battleActive')}>🔥</span>}
                 {landByCity.has(c.id) && <span className="tag tag--jade">{t('world.yourLand')}</span>}
                 <span className={`mult-tag mult-tag--${multiplierPercent(c.multiplier)}`}>{multiplierPercent(c.multiplier)}%</span>
               </button>
@@ -193,6 +189,7 @@ function CityDetails({
   onSelect,
   onPick,
   onManageLand,
+  onOpenCity,
   act,
   busy,
   authenticated,
@@ -274,6 +271,7 @@ function CityDetails({
       </div>
 
       <div className="land-action">
+        <button type="button" className="btn btn--block" onClick={onOpenCity}>{t('nav.city')} · 25 × 25</button>
         {myLand ? (
           <>
             <p className="land-action__own">

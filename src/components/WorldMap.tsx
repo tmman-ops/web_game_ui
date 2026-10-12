@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { AlphaFilter, Application, Circle, Container, Graphics, Text } from 'pixi.js';
+import { AlphaFilter, Application, Assets, Container, Graphics, Rectangle, Sprite, Text, type Texture } from 'pixi.js';
 import type { City, World } from '../api';
 import { useI18n } from '../i18n';
 import { hexToNumber, multiplierPercent, NEUTRAL_COLOR } from '../theme';
@@ -21,11 +21,118 @@ interface Props {
   focus: { id: string; n: number } | null;
 }
 
+type CityTier = 'village' | 'town' | 'castle';
+type CityTextures = Record<CityTier, Texture>;
+
+/** Painted icon cut-outs in public/cities, one per productivity tier. */
+const CITY_ICON_URL: Record<CityTier, string> = {
+  village: '/cities/village.webp',
+  town: '/cities/town.webp',
+  castle: '/cities/castle.webp',
+};
+/** Displayed icon width in map units (scaled with the label counter-zoom). */
+const CITY_ICON_WIDTH: Record<CityTier, number> = { village: 19, town: 24, castle: 29 };
+
+/** Local geometry of a city marker; (0, 0) is the city point at the centre of the ownership plate. */
+interface CityLayout {
+  tier: CityTier;
+  /** Half-width / half-height of the country-colour ownership plate. */
+  rx: number;
+  ry: number;
+  /** Building icon width and height. */
+  w: number;
+  h: number;
+  /** Top edge of the building; the plate's lower edge is the marker bottom. */
+  top: number;
+}
+
 interface CityNode {
   city: City;
   node: Container;
   label: Text;
-  radius: number;
+  layout: CityLayout;
+}
+
+/** Productivity tiers keep the established 100% / 150% / 300% thresholds. */
+function cityTier(city: City): CityTier {
+  return city.multiplier >= 3 ? 'castle' : city.multiplier >= 1.5 ? 'town' : 'village';
+}
+
+function cityLayout(city: City, textures: CityTextures | null): CityLayout {
+  const tier = cityTier(city);
+  const w = CITY_ICON_WIDTH[tier];
+  const tex = textures?.[tier];
+  const h = tex ? (w * tex.height) / tex.width : w * 0.75;
+  return { tier, rx: w * 0.56, ry: w * 0.24, w, h, top: -h };
+}
+
+/** Rounded cartoon flame with ink outline, base at (0, 0), pointing up. */
+function drawFlame(g: Graphics, h: number) {
+  const tongue = (s: number, dx: number) => {
+    const hh = h * s;
+    const ww = h * 0.36 * s;
+    g.moveTo(dx, -hh)
+      .bezierCurveTo(dx + ww * 0.25, -hh * 0.62, dx + ww * 1.05, -hh * 0.5, dx + ww * 0.82, -hh * 0.16)
+      .bezierCurveTo(dx + ww * 0.6, hh * 0.04, dx - ww * 0.6, hh * 0.04, dx - ww * 0.82, -hh * 0.16)
+      .bezierCurveTo(dx - ww * 1.05, -hh * 0.5, dx - ww * 0.25, -hh * 0.62, dx, -hh)
+      .closePath();
+  };
+  tongue(1, 0);
+  g.fill({ color: 0xe0432a }).stroke({ width: Math.max(0.7, h * 0.07), color: INK, alpha: 0.9, join: 'round' });
+  tongue(0.66, h * 0.03);
+  g.fill({ color: 0xf59a2c });
+  tongue(0.36, h * 0.04);
+  g.fill({ color: 0xffe07a });
+}
+
+interface BattleFire {
+  container: Container;
+  update: (seconds: number) => void;
+  rest: () => void;
+}
+
+/** Fire on the roof of a city whose battleActive flag is true. */
+function createBattleFire(layout: CityLayout, seed: number): BattleFire {
+  const container = new Container();
+  container.label = 'battle-fire';
+  const glow = new Graphics();
+  glow.ellipse(0, layout.top + layout.h * 0.5, layout.w * 0.42, layout.h * 0.32).fill({ color: 0xff7a2a });
+  glow.alpha = 0.22;
+  const flames = [
+    { x: layout.w * 0.14, y: layout.top + layout.h * 0.5, h: layout.w * 0.55, phase: seed },
+    { x: -layout.w * 0.2, y: layout.top + layout.h * 0.62, h: layout.w * 0.38, phase: seed + 2.1 },
+  ].map((f) => {
+    const g = new Graphics();
+    drawFlame(g, f.h);
+    g.position.set(f.x, f.y);
+    return { g, ...f };
+  });
+  const ember = new Graphics();
+  ember.circle(0, 0, Math.max(0.8, layout.w * 0.04)).fill({ color: 0xffc04a });
+  container.addChild(glow, ...flames.map((f) => f.g), ember);
+  const rest = () => {
+    glow.alpha = 0.22;
+    for (const f of flames) {
+      f.g.scale.set(1);
+      f.g.skew.x = 0;
+    }
+    ember.visible = false;
+  };
+  const update = (t: number) => {
+    glow.alpha = 0.2 + 0.08 * Math.sin(t * 5 + seed);
+    for (const f of flames) {
+      const p = f.phase;
+      f.g.scale.set(1 + 0.06 * Math.sin(t * 9 + p), 1 + 0.13 * Math.sin(t * 11 + p * 1.7) + 0.05 * Math.sin(t * 23 + p));
+      f.g.skew.x = 0.12 * Math.sin(t * 6 + p);
+    }
+    const lead = flames[0];
+    const rise = (t * 0.9 + seed) % 1;
+    ember.visible = true;
+    ember.position.set(lead.x + Math.sin(t * 4 + seed) * layout.w * 0.08, lead.y - lead.h * (0.9 + rise * 0.8));
+    ember.alpha = 1 - rise;
+  };
+  rest();
+  return { container, update, rest };
 }
 
 function mulberry32(seed: number) {
@@ -45,10 +152,6 @@ function distToSegment(px: number, py: number, ax: number, ay: number, bx: numbe
   const len = dx * dx + dy * dy || 1;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len));
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-
-function cityRadius(city: City) {
-  return city.multiplier >= 3 ? 8 : city.multiplier >= 1.5 ? 6 : 4.6;
 }
 
 /** Programmatic parchment terrain: frame, rivers, mountains and woods kept clear of cities/routes. */
@@ -155,6 +258,7 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
   const layers = useRef<{ terrain: Container; territory: Container; routes: Container; highlight: Graphics; cities: Container } | null>(null);
   const nodes = useRef(new Map<string, CityNode>());
   const decorations = useRef<Graphics[]>([]);
+  const textures = useRef<CityTextures | null>(null);
   const fitScale = useRef(1);
   const userMoved = useRef(false);
   const drag = useRef<{ id: number; x: number; y: number; vx: number; vy: number; moved: number } | null>(null);
@@ -194,7 +298,7 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
         continue;
       }
       const sx = c.x * vp.scale.x + vp.x;
-      const sy = c.y * vp.scale.y + vp.y + (n.radius + 3) * screenK;
+      const sy = c.y * vp.scale.y + vp.y + (n.layout.ry + 3) * screenK;
       const w = n.label.width * screenK;
       const h = n.label.height * screenK;
       const box: [number, number, number, number] = [sx - w / 2 - 2, sy, sx + w / 2 + 2, sy + h];
@@ -202,8 +306,13 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
         if (other.city.id === c.id) return false;
         const x = other.city.x * vp.scale.x + vp.x;
         const y = other.city.y * vp.scale.y + vp.y;
-        const radius = (other.radius + 5) * screenK;
-        return box[0] < x + radius && box[2] > x - radius && box[1] < y + radius && box[3] > y - radius;
+        const o = other.layout;
+        return (
+          box[0] < x + (o.rx + 3) * screenK &&
+          box[2] > x - (o.rx + 3) * screenK &&
+          box[1] < y + (o.ry + 3) * screenK &&
+          box[3] > y + (o.top - 3) * screenK
+        );
       });
       const clash = p > 0 && (coversCity || taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1]));
       n.label.visible = !clash;
@@ -294,7 +403,17 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
         resolution: Math.min(window.devicePixelRatio || 1, 2),
         preference: 'webgl',
       })
-      .then(() => {
+      .then(async () => {
+        // City icons are cached by Assets across remounts; a failed load falls back to plain plates.
+        const tiers = Object.keys(CITY_ICON_URL) as CityTier[];
+        for (const tier of tiers) {
+          const alias = `city-${tier}`;
+          if (!Assets.resolver.hasKey(alias)) Assets.add({ alias, src: CITY_ICON_URL[tier], data: { autoGenerateMipmaps: true } });
+        }
+        const loaded = await Assets.load<Texture>(tiers.map((tier) => `city-${tier}`)).catch(() => null);
+        textures.current = loaded
+          ? { village: loaded['city-village'], town: loaded['city-town'], castle: loaded['city-castle'] }
+          : null;
         if (cancelled) {
           app.destroy(true, { children: true });
           return;
@@ -438,29 +557,47 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
     for (const c of sorted) {
       const node = new Container();
       node.position.set(c.x, c.y);
-      const r = cityRadius(c);
-      const g = new Graphics();
+      const layout = cityLayout(c, textures.current);
+      const { tier, rx, ry, w, h, top } = layout;
       const color = colorOf(c);
-      if (c.multiplier >= 3) {
-        g.circle(0, 0, r + 4.5).fill({ color: PAPER, alpha: 0.9 }).stroke({ width: 1.6, color: BRASS });
+      // Back layer: castle brass ring, country-colour ownership plate, and the initial flag behind the roof.
+      const back = new Graphics();
+      if (tier === 'castle') {
+        back.ellipse(0, 0, rx + 2.6, ry + 2.2).fill({ color: PAPER, alpha: 0.9 }).stroke({ width: 1.6, color: BRASS });
       }
+      back.ellipse(0, 0, rx, ry).fill({ color }).stroke({ width: 1.4, color: INK });
       if (c.initial) {
-        g.moveTo(0, -r).lineTo(0, -r - 12).stroke({ width: 1.3, color: INK });
-        g.poly([0, -r - 12, 9, -r - 10, 0, -r - 6.5]).fill({ color }).stroke({ width: 0.8, color: INK });
+        const px = -rx * 0.82;
+        const pt = top - 4;
+        back.moveTo(px, -h * 0.3).lineTo(px, pt).stroke({ width: 1.3, color: INK });
+        back.poly([px, pt, px + 9, pt + 2, px, pt + 5.5]).fill({ color }).stroke({ width: 0.8, color: INK });
       }
-      g.circle(0, 0, r).fill({ color }).stroke({ width: 1.4, color: INK });
-      if (c.multiplier >= 3) {
-        g.poly([0, -3.4, 3.4, 0, 0, 3.4, -3.4, 0]).fill({ color: 0xf2d68e }).stroke({ width: 0.8, color: INK });
-      } else if (c.multiplier >= 1.5) {
-        g.circle(0, 0, r * 0.38).fill({ color: PAPER });
+      node.addChild(back);
+      const tex = textures.current?.[tier];
+      if (tex) {
+        const icon = new Sprite(tex);
+        icon.anchor.set(0.5, 1);
+        icon.width = w;
+        icon.height = h;
+        icon.position.set(0, ry * 0.15);
+        node.addChild(icon);
+      } else {
+        // Asset fallback keeps the tier legible: dot, ringed dot, diamond.
+        const g = new Graphics();
+        const r = h * 0.32;
+        g.circle(0, -h * 0.45, r).fill({ color }).stroke({ width: 1.4, color: INK });
+        if (tier === 'castle') g.poly([0, -h * 0.45 - 3.4, 3.4, -h * 0.45, 0, -h * 0.45 + 3.4, -3.4, -h * 0.45]).fill({ color: 0xf2d68e });
+        else if (tier === 'town') g.circle(0, -h * 0.45, r * 0.38).fill({ color: PAPER });
+        node.addChild(g);
       }
       if (myCityIds.has(c.id)) {
-        const ox = r + 3;
-        const oy = -r - 1;
-        g.poly([ox, oy - 5, ox + 5, oy, ox, oy + 5, ox - 5, oy]).fill({ color: 0xf6edd6 }).stroke({ width: 1.3, color: 0x1f4a3d });
-        g.circle(ox, oy, 1.6).fill({ color: 0x1f4a3d });
+        const front = new Graphics();
+        const ox = rx + 1;
+        const oy = top + 4;
+        front.poly([ox, oy - 5, ox + 5, oy, ox, oy + 5, ox - 5, oy]).fill({ color: 0xf6edd6 }).stroke({ width: 1.3, color: 0x1f4a3d });
+        front.circle(ox, oy, 1.6).fill({ color: 0x1f4a3d });
+        node.addChild(front);
       }
-      node.addChild(g);
       const label = new Text({
         text: cityName(c),
         style: {
@@ -473,11 +610,11 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
         },
       });
       label.anchor.set(0.5, 0);
-      label.position.set(0, r + 3);
+      label.position.set(0, ry + 3);
       node.addChild(label);
       node.eventMode = 'static';
       node.cursor = 'pointer';
-      node.hitArea = new Circle(0, 0, Math.max(r + 6, 11));
+      node.hitArea = new Rectangle(-rx - 3, top - 3, rx * 2 + 6, ry - top + 6);
       node.on('pointertap', () => {
         if (lastDragDistance.current > 4) return;
         onSelectRef.current(c.id);
@@ -485,11 +622,52 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
       node.on('pointerover', (e) => setHover({ id: c.id, x: e.global.x, y: e.global.y }));
       node.on('pointerout', () => setHover((h) => (h?.id === c.id ? null : h)));
       L.cities.addChild(node);
-      nodes.current.set(c.id, { city: c, node, label, radius: r });
+      nodes.current.set(c.id, { city: c, node, label, layout });
     }
     updateScaleDependent();
     // Labels follow the locale separately (see below); selection is redrawn too.
   }, [ready, world, colors, myCityIds, updateScaleDependent]);
+
+  // Battle fire: only for cities the server explicitly marks battleActive (never inferred locally).
+  // Re-created after each scene rebuild; one ticker callback animates all flames.
+  useEffect(() => {
+    const app = appRef.current;
+    if (!ready || !app) return;
+    const fires: BattleFire[] = [];
+    for (const n of nodes.current.values()) {
+      if (n.city.battleActive !== true) continue;
+      const fire = createBattleFire(n.layout, (n.city.x * 0.37 + n.city.y * 0.11) % (Math.PI * 2));
+      n.node.addChildAt(fire.container, n.node.getChildIndex(n.label));
+      fires.push(fire);
+    }
+    if (!fires.length) return;
+    const ticker = app.ticker;
+    const animate = () => {
+      const seconds = performance.now() / 1000;
+      for (const f of fires) f.update(seconds);
+    };
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let running = false;
+    const sync = () => {
+      const reduce = !!media?.matches;
+      if (reduce && running) {
+        ticker.remove(animate);
+        running = false;
+        for (const f of fires) f.rest();
+      } else if (!reduce && !running) {
+        ticker.add(animate);
+        running = true;
+      }
+    };
+    sync();
+    media?.addEventListener?.('change', sync);
+    return () => {
+      media?.removeEventListener?.('change', sync);
+      // On unmount the app (and its ticker) may already be destroyed by the init effect's cleanup.
+      if (running && appRef.current === app) ticker.remove(animate);
+      for (const f of fires) if (!f.container.destroyed) f.container.destroy({ children: true });
+    };
+  }, [ready, world, colors, myCityIds]);
 
   // Update label language without rebuilding.
   useEffect(() => {
@@ -524,13 +702,14 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
     L.highlight.stroke({ width: 2.4, color: BRASS, alpha: 0.95, cap: 'round' });
     for (const n of neighbours) {
       const ring = new Graphics();
-      ring.circle(0, 0, n.radius + 3).stroke({ width: 1.4, color: BRASS, alpha: 0.9 });
+      ring.ellipse(0, 0, n.layout.rx + 3, n.layout.ry + 2.5).stroke({ width: 1.4, color: BRASS, alpha: 0.9 });
       n.node.addChildAt(ring, 0);
       decorations.current.push(ring);
     }
     const ring = new Graphics();
-    ring.circle(0, 0, sel.radius + 6).fill({ color: PAPER, alpha: 0.85 }).stroke({ width: 2.4, color: 0x1f4a3d });
-    ring.circle(0, 0, sel.radius + 10).stroke({ width: 1.2, color: BRASS, alpha: 0.9 });
+    const { rx, ry } = sel.layout;
+    ring.ellipse(0, 0, rx + 6, ry + 4.5).fill({ color: PAPER, alpha: 0.85 }).stroke({ width: 2.4, color: 0x1f4a3d });
+    ring.ellipse(0, 0, rx + 10, ry + 7.5).stroke({ width: 1.2, color: BRASS, alpha: 0.9 });
     sel.node.addChildAt(ring, 0);
     decorations.current.push(ring);
     // Bring the selected city above its neighbours.
@@ -647,6 +826,7 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
           <span>
             {countryName(hoverCountry)} · {multiplierPercent(hoverCity.multiplier)}%
           </span>
+          {hoverCity.battleActive && <span>{t('city.battleActive')}</span>}
         </div>
       )}
     </div>

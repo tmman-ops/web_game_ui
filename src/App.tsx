@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { Land } from './api';
 import { useI18n } from './i18n';
 import { useGame } from './useGame';
@@ -11,8 +11,12 @@ import { LandsView } from './components/LandsView';
 import { LeadersView } from './components/LeadersView';
 import { BarracksView } from './components/BarracksView';
 import { ErrorBlock, Loading } from './components/common';
+import { AdminView } from './components/AdminView';
+import { BattleSandbox } from './components/BattleSandbox';
+import { CityView } from './components/CityView';
+import type { Army, Gate } from './battle/types';
 
-const VIEWS: View[] = ['world', 'lands', 'leaders', 'barracks'];
+const VIEWS: View[] = ['world', 'lands', 'leaders', 'barracks', 'city', 'sandbox', 'admin'];
 
 function viewFromHash(): View {
   const h = window.location.hash.replace(/^#\/?/, '');
@@ -28,6 +32,7 @@ export function App() {
   const [landId, setLandId] = useState<string | null>(null);
   const [cityId, setCityId] = useState<string | null>(null);
   const [cityInitialised, setCityInitialised] = useState(false);
+  const [scenario, setScenario] = useState<{ armies: Army[]; gates: Gate[]; key: number } | null>(null);
 
   const setView = useCallback((v: View) => {
     setViewState(v);
@@ -113,7 +118,7 @@ export function App() {
   };
 
   return (
-    <div className="shell">
+    <div className="shell" style={{ '--army-color': world?.countries.find(c => c.id === me?.player.countryId)?.color ?? '#77736a' } as CSSProperties}>
       <TopBar
         session={session}
         me={me}
@@ -128,13 +133,21 @@ export function App() {
         onLogout={logout}
         onSelectLand={setLandId}
       />
-      <Sidebar view={view} onNavigate={setView} authenticated={authenticated} world={world} onSignIn={signIn} />
+      <Sidebar view={view} onNavigate={setView} authenticated={authenticated} admin={session.user?.admin} world={world} onSignIn={signIn} />
       <main className="main" id="main">
         {authenticated && !me && game.meError ? (
           <div className="page">
             <ErrorBlock message={error(game.meError)} onRetry={game.refreshNow} />
           </div>
-        ) : view === 'world' ? (
+        ) : view === 'admin' ? (
+          <AdminView onPublished={game.refreshNow} />
+        ) : view === 'sandbox' ? (
+          <BattleSandbox key={scenario?.key ?? 'demo'} countries={[...(world?.countries ?? []), { id: 'neutral', name: 'Neutral', nameZh: '中立', color: '#77736a' }]}
+            initialArmies={scenario?.armies} gates={scenario?.gates} />
+        ) : view === 'city' && cityId && world ? (
+          <CityView key={cityId} cityId={cityId} world={world} me={me} onChanged={game.refreshNow} onBack={() => setView('world')}
+            onSimulate={(armies, gates) => { setScenario({ armies, gates, key: Date.now() }); setView('sandbox'); }} />
+        ) : view === 'world' || view === 'city' ? (
           <WorldView
             world={world}
             worldError={game.worldError}
@@ -144,7 +157,8 @@ export function App() {
             colors={colors}
             landByCity={landByCity}
             selectedId={cityId}
-            onSelect={setCityId}
+            onSelect={(id) => { setCityId(id); if (id && authenticated) setView('city'); }}
+            onOpenCity={() => authenticated ? setView('city') : signIn()}
             onManageLand={(id) => {
               setLandId(id);
               setView('lands');
@@ -155,11 +169,11 @@ export function App() {
             onSignIn={signIn}
           />
         ) : view === 'lands' ? (
-          <LandsView me={me} catalog={catalog} cities={cities} land={land} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
+          <LandsView me={me} catalog={catalog} cities={cities} land={land} routes={world?.routes} onJobDue={game.refreshNow} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
         ) : view === 'leaders' ? (
           <LeadersView me={me} catalog={catalog} cities={cities} act={game.act} busy={game.busy} />
         ) : (
-          <BarracksView me={me} catalog={catalog} cities={cities} land={land} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
+          <BarracksView me={me} catalog={catalog} cities={cities} land={land} onJobDue={game.refreshNow} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
         )}
         {authenticated && !catalog && game.catalogError && view !== 'world' ? (
           <div className="page">

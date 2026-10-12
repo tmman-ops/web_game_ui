@@ -47,7 +47,7 @@ interface Props {
   worldError: unknown;
   busy: boolean;
   onLogin: (u: string, p: string) => Promise<ActionResult | { ok: true }>;
-  onRegister: (u: string, p: string) => Promise<ActionResult | { ok: true }>;
+  onRegister: (u: string, p: string, countryId: string) => Promise<ActionResult | { ok: true }>;
   onGuest: () => void;
 }
 
@@ -56,6 +56,7 @@ export function AuthScreen({ world, worldError, busy, onLogin, onRegister, onGue
   const [mode, setMode] = useState<'signin' | 'register'>('signin');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [countryId, setCountryId] = useState('');
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const uid = useId();
@@ -70,7 +71,11 @@ export function AuthScreen({ world, worldError, busy, onLogin, onRegister, onGue
     setServerError(null);
     if (registering && (!usernameValid || !passwordValid)) return;
     if (!username || !password) return;
-    const result = await (registering ? onRegister : onLogin)(username, password);
+    if (registering && !countryId) {
+      setServerError(locale === 'en' ? 'Choose your country on this server.' : '請選擇在此伺服器加入的國家。');
+      return;
+    }
+    const result = await (registering ? onRegister(username, password, countryId) : onLogin(username, password));
     if (!result.ok) {
       setServerError(error((result as { error: unknown }).error));
     } else {
@@ -159,6 +164,14 @@ export function AuthScreen({ world, worldError, busy, onLogin, onRegister, onGue
           </button>
         </div>
         <form className="auth__form" onSubmit={submit} noValidate>
+          {registering && <label className="field">
+            <span className="field__label">{locale === 'en' ? 'Choose your country' : '選擇國家'}</span>
+            <select className="select" value={countryId} onChange={e => setCountryId(e.target.value)} required>
+              <option value="">{locale === 'en' ? 'Select a country…' : '請選擇國家…'}</option>
+              {world?.countries.filter(c => c.cityCount > 0).map(c => <option key={c.id} value={c.id}>{countryName(c)} · {c.playerCount}</option>)}
+            </select>
+            <span className="field__hint">{locale === 'en' ? 'One-time choice for this server. Existing characters keep their country.' : '每個伺服器首次加入時選擇；既有角色保留原國家。'}</span>
+          </label>}
           <label className="field">
             <span className="field__label">{t('auth.username')}</span>
             <input

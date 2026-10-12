@@ -1,12 +1,25 @@
-import { useEffect, useState } from 'react';
-import { api, LAND_RESOURCES, RESOURCE_KEYS, type Catalog, type CatalogBuilding, type City, type Land, type Me } from '../api';
+import { useEffect, useMemo, useState } from 'react';
+import { api, LAND_RESOURCES, RESOURCE_KEYS, type Catalog, type CatalogBuilding, type CatalogRules, type City, type Job, type Land, type Me, type Route } from '../api';
 import { useI18n } from '../i18n';
 import { BuildingThumb } from '../art/buildings';
 import { ResourceIcon, UnitIcon } from '../art/icons';
 import { availableFor, buildCost, productionPerHour, shortfall } from '../economy';
 import { multiplierPercent } from '../theme';
-import { CostList, EmptyState, FeedbackLine, LandPicker, Loading, MissingText, resourceLabelKey, useFeedback } from './common';
+import { CostList, EmptyState, FeedbackLine, LandPicker, Loading, MissingText, resourceLabelKey, useFeedback, useNow } from './common';
 import { LandBoard } from './LandBoard';
+import {
+  buildJobFor,
+  estimatedBuildSeconds,
+  JobTimer,
+  jobsOf,
+  LandJobs,
+  routeHops,
+  secondsLeft,
+  supplyTotal,
+  transferFee,
+  transferSeconds,
+  type Supplies,
+} from './EconomyJobs';
 import type { ActionResult } from '../useGame';
 
 interface Props {
@@ -18,11 +31,26 @@ interface Props {
   act: (command: () => Promise<Me>) => Promise<ActionResult>;
   busy: boolean;
   onOpenWorld: () => void;
+  /** World routes, used to quote transfer travel time (shortest hop count). */
+  routes?: Route[];
+  /** Called when a job countdown reaches zero so the parent can re-read /api/me. */
+  onJobDue?: () => void;
 }
 
-export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, onOpenWorld }: Props) {
+/** Rules may be absent while an older server is still deployed. */
+function rulesOf(catalog: Catalog): CatalogRules | null {
+  return (catalog as Partial<Catalog>).rules ?? null;
+}
+
+export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, onOpenWorld, routes, onJobDue }: Props) {
   const { t, cityName } = useI18n();
   const [slot, setSlot] = useState<number | null>(null);
+  const jobs = jobsOf(me);
+  const pending = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const j of jobs) if (j.kind === 'BUILD' && j.landId === land?.id && j.slot !== null) map.set(j.slot, j.targetLevel ?? 1);
+    return map;
+  }, [jobs, land?.id]);
 
   useEffect(() => {
     setSlot(null);
@@ -58,7 +86,7 @@ export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, 
           <h1 className="page__title">{cityName(city)}</h1>
           <p className="page__sub">
             <span className={`mult-tag mult-tag--${multiplierPercent(multiplier)}`}>{t('lands.multiplier', { value: multiplierPercent(multiplier) })}</span>
-            <span className="page__sub-note">{t('alpha.instant')}</span>
+            <span className="page__sub-note">{t('alpha.timed')}</span>
           </p>
         </div>
         <LandPicker lands={me.lands} cities={cities} selectedId={land.id} onSelect={onSelectLand} max={catalog.maxLands} />
@@ -66,16 +94,17 @@ export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, 
       <div className="lands-layout">
         <div className="lands-main">
           <div className="board-frame">
-            <LandBoard land={land} cityLabel={cityName(city)} selectedSlot={slot} onSelect={setSlot} />
+            <LandBoard land={land} cityLabel={cityName(city)} selectedSlot={slot} onSelect={setSlot} pending={pending} />
           </div>
           <LandSummary land={land} />
-          {me.lands.length > 1 && <SupplyTransfer key={land.id} me={me} land={land} cities={cities} act={act} busy={busy} />}
+          <JobsSection me={me} landId={land.id} cities={cities} onDue={onJobDue} />
+          {me.lands.length > 1 && <SupplyTransfer key={land.id} me={me} land={land} catalog={catalog} cities={cities} routes={routes} act={act} busy={busy} />}
         </div>
         <aside className="inspector inspector--slot">
           {slot === null ? (
             <p className="inspector__prompt">{t('slot.select')}</p>
           ) : (
-            <SlotInspector key={`${land.id}-${slot}`} me={me} land={land} slot={slot} catalog={catalog} multiplier={multiplier} act={act} busy={busy} />
+            <SlotInspector key={`${land.id}-${slot}`} me={me} land={land} slot={slot} catalog={catalog} multiplier={multiplier} act={act} busy={busy} jobs={jobs} />
           )}
         </aside>
       </div>
@@ -83,16 +112,36 @@ export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, 
   );
 }
 
-function SupplyTransfer({ me, land, cities, act, busy }: Pick<Props, 'cities' | 'act' | 'busy'> & { me: Me; land: Land }) {
-  const { t, cityName, error } = useI18n();
+function JobsSection({ me, landId, cities, onDue }: { me: Me; landId: string; cities: Map<string, City>; onDue?: () => void }) {
+  const now = useNow();
+  return <LandJobs me={me} landId={landId} cities={cities} now={now} onDue={onDue} />;
+}
+
+function SupplyTransfer({ me, land, catalog, cities, routes, act, busy }: Pick<Props, 'cities' | 'act' | 'busy' | 'routes'> & { me: Me; land: Land; catalog: Catalog }) {
+  const { t, num, cityName, duration, error } = useI18n();
   const otherLands = me.lands.filter((l) => l.id !== land.id);
   const [targetId, setTargetId] = useState(otherLands[0]?.id ?? '');
-  const [amounts, setAmounts] = useState({ wood: 0, iron: 0, food: 0 });
+  const [raw, setRaw] = useState<Record<keyof Supplies, string>>({ wood: '0', iron: '0', food: '0' });
+  const [confirming, setConfirming] = useState(false);
   const [feedback, setFeedback] = useFeedback();
+  const rules = rulesOf(catalog);
   const target = otherLands.find((l) => l.id === targetId);
-  const valid = target && LAND_RESOURCES.every((r) => Number.isInteger(amounts[r]) && amounts[r] >= 0
-    && amounts[r] <= land[r] && amounts[r] + target[r] <= target.capacity)
-    && LAND_RESOURCES.some((r) => amounts[r] > 0);
+  const amounts: Supplies = { wood: Number(raw.wood), iron: Number(raw.iron), food: Number(raw.food) };
+  const wholeAmounts = LAND_RESOURCES.every((r) => raw[r].trim() !== '' && Number.isInteger(amounts[r]) && amounts[r] >= 0);
+  const overSource = LAND_RESOURCES.filter((r) => wholeAmounts && amounts[r] > Math.floor(land[r] + 1e-9));
+  const total = wholeAmounts ? supplyTotal(amounts) : 0;
+  const fee = rules && wholeAmounts ? transferFee(rules, amounts) : null;
+  const hops = routes && target ? routeHops(routes, land.cityId, target.cityId) : undefined;
+  const seconds = rules && typeof hops === 'number' ? transferSeconds(rules, hops) : null;
+  const shortMoney = fee !== null && fee > me.player.money + 1e-9;
+  const overflow = target && wholeAmounts ? LAND_RESOURCES.some((r) => amounts[r] + target[r] > target.capacity) : false;
+  const valid = !!target && wholeAmounts && total > 0 && overSource.length === 0 && fee !== null && !shortMoney && hops !== null;
+
+  const edit = (update: () => void) => {
+    update();
+    setConfirming(false);
+  };
+
   return (
     <section className="supply-panel">
       <h2 className="section-label">{t('supply.title')}</h2>
@@ -100,18 +149,51 @@ function SupplyTransfer({ me, land, cities, act, busy }: Pick<Props, 'cities' | 
       <form className="supply-form" onSubmit={async (event) => {
         event.preventDefault();
         if (!valid || busy) return;
+        if (!confirming) {
+          setConfirming(true);
+          return;
+        }
         const result = await act(() => api.transfer(land.id, targetId, amounts));
-        setFeedback(result.ok ? { kind: 'ok', text: t('supply.sent') } : { kind: 'error', text: error(result.error) });
-        if (result.ok) setAmounts({ wood: 0, iron: 0, food: 0 });
+        setConfirming(false);
+        if (result.ok) {
+          const job = jobsOf(result.me).find((j) => j.kind === 'TRANSFER' && j.landId === land.id && j.targetLandId === targetId);
+          setFeedback({ kind: 'ok', text: job ? t('supply.queued', { time: duration(secondsLeft(job, Date.now())) }) : t('supply.sentConfirmed') });
+          setRaw({ wood: '0', iron: '0', food: '0' });
+        } else {
+          setFeedback({ kind: 'error', text: error(result.error) });
+        }
       }}>
-        <label>{t('supply.to')}<select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+        <label>{t('supply.to')}<select value={targetId} onChange={(e) => edit(() => setTargetId(e.target.value))}>
           {otherLands.map((l) => <option key={l.id} value={l.id}>{cityName(cities.get(l.cityId))}</option>)}
         </select></label>
-        {LAND_RESOURCES.map((r) => <label key={r}>{t(resourceLabelKey(r))}<input type="number" min="0" step="1"
-          max={Math.max(0, Math.floor(Math.min(land[r], (target?.capacity ?? 0) - (target?.[r] ?? 0))))}
-          value={amounts[r]} onChange={(e) => setAmounts((old) => ({ ...old, [r]: Number(e.target.value) }))} /></label>)}
-        <button className="btn btn--primary" disabled={busy || !valid}>{t('supply.send')}</button>
+        {LAND_RESOURCES.map((r) => <label key={r}>{t(resourceLabelKey(r))}<input type="number" min="0" step="1" inputMode="numeric"
+          max={Math.max(0, Math.floor(land[r]))} aria-invalid={overSource.includes(r)}
+          value={raw[r]} onChange={(e) => { const v = e.target.value; edit(() => setRaw((old) => ({ ...old, [r]: v }))); }} /></label>)}
+        <button className="btn btn--primary" disabled={busy || !valid}>{confirming ? t('supply.confirm', { fee: num(fee ?? 0) }) : t('supply.review')}</button>
       </form>
+      <div className={`transfer-quote${confirming ? ' is-confirming' : ''}`} aria-live="polite">
+        <div className="transfer-quote__row">
+          <span>{t('supply.fee')}</span>
+          <strong className={`num${shortMoney ? ' is-short' : ''}`}>
+            {fee === null ? '—' : t('supply.feeValue', { fee: num(fee), total: num(total), rate: rules?.transferMoneyPerResource ?? '?' })}
+          </strong>
+        </div>
+        <div className="transfer-quote__row">
+          <span>{t('supply.time')}</span>
+          <strong className="num">
+            {seconds !== null && typeof hops === 'number'
+              ? t('supply.timeValue', { time: duration(seconds), hops })
+              : hops === null
+                ? t('supply.noRoute')
+                : t('supply.timeServer')}
+          </strong>
+        </div>
+        {shortMoney && <p className="hint hint--warn">{t('supply.noMoney', { fee: num(fee ?? 0), money: num(me.player.money) })}</p>}
+        {overSource.length > 0 && <p className="hint hint--warn">{t('supply.overSource')}</p>}
+        {!wholeAmounts && <p className="hint hint--warn">{t('supply.wholeNumbers')}</p>}
+        {overflow && <p className="hint">{t('supply.mayWait')}</p>}
+        {confirming && <p className="hint">{t('supply.confirmHint')} <button type="button" className="link-btn" onClick={() => setConfirming(false)}>{t('supply.cancel')}</button></p>}
+      </div>
       <FeedbackLine feedback={feedback} />
     </section>
   );
@@ -199,20 +281,34 @@ function useEffectText(catalog: Catalog) {
   };
 }
 
-function SlotInspector({ me, land, slot, catalog, multiplier, act, busy }: { me: Me; land: Land; slot: number; catalog: Catalog; multiplier: number; act: Props['act']; busy: boolean }) {
-  const { t, td, error } = useI18n();
+function SlotInspector({ me, land, slot, catalog, multiplier, act, busy, jobs }: { me: Me; land: Land; slot: number; catalog: Catalog; multiplier: number; act: Props['act']; busy: boolean; jobs: Job[] }) {
+  const { t, td, error, duration } = useI18n();
+  const now = useNow();
   const [feedback, setFeedback] = useFeedback();
   const effectText = useEffectText(catalog);
+  const rules = rulesOf(catalog);
   const building = land.buildings.find((b) => b.slot === slot);
+  const job = buildJobFor(jobs, land.id, slot);
   const available = availableFor(me, land);
   const r = Math.floor(slot / 4) + 1;
   const c = (slot % 4) + 1;
+  const activePlots = jobs.filter((j) => j.kind === 'BUILD' && j.landId === land.id).length;
+  const eta = (level: number) => (rules ? t('slot.duration', { time: duration(estimatedBuildSeconds(rules, level)) }) : null);
 
   const run = async (type: string, targetLevel: number) => {
     const result = await act(() => api.build(land.id, slot, type));
     if (result.ok) {
-      const updated = result.me.lands.find((l) => l.id === land.id)?.buildings.find((b) => b.slot === slot);
-      setFeedback({ kind: 'ok', text: t('slot.built', { building: td(`building.${type}`), level: updated?.level ?? targetLevel }) });
+      const queued = buildJobFor(jobsOf(result.me), land.id, slot);
+      if (queued) {
+        setFeedback({
+          kind: 'ok',
+          text: t('slot.queued', { building: td(`building.${type}`), level: queued.targetLevel ?? targetLevel, time: duration(secondsLeft(queued, Date.now())) }),
+        });
+      } else {
+        // The server reported the build as already complete (no job returned).
+        const updated = result.me.lands.find((l) => l.id === land.id)?.buildings.find((b) => b.slot === slot);
+        setFeedback({ kind: 'ok', text: updated ? t('slot.built', { building: td(`building.${type}`), level: updated.level }) : t('slot.sent') });
+      }
     } else {
       setFeedback({ kind: 'error', text: error(result.error) });
     }
@@ -226,11 +322,23 @@ function SlotInspector({ me, land, slot, catalog, multiplier, act, busy }: { me:
     </header>
   );
 
+  const jobBox = job && (
+    <div className="upgrade-box upgrade-box--queued">
+      <span className="section-label">{t('slot.inProgress')}</span>
+      <strong>{t((job.targetLevel ?? 1) <= 1 && !building ? 'jobs.build' : 'jobs.upgrade', { building: td(`building.${job.type ?? building?.type}`), level: job.targetLevel ?? '?' })}</strong>
+      <JobTimer job={job} now={now} />
+      <p className="hint">{t('slot.queuedNote')}</p>
+    </div>
+  );
+
+  const concurrency = <p className="hint">{t('slot.concurrency', { count: activePlots })}</p>;
+
   if (building) {
     const def = catalog.buildings.find((b) => b.type === building.type);
     const maxed = !!def && building.level >= def.maxLevel;
     const cost = def && !maxed ? buildCost(def, building.level + 1) : null;
     const missing = cost ? shortfall(cost, available) : null;
+    const queuedLevel = job?.targetLevel ?? null;
     return (
       <div className="slot-inspector">
         {header}
@@ -239,11 +347,20 @@ function SlotInspector({ me, land, slot, catalog, multiplier, act, busy }: { me:
           <div>
             <h2>{td(`building.${building.type}`)}</h2>
             <p className="slot-level">{t('slot.level', { level: building.level, max: def?.maxLevel ?? '?' })}</p>
-            {def && <div className="level-pips" aria-hidden="true">{Array.from({ length: def.maxLevel }, (_, i) => <span key={i} className={i < building.level ? 'on' : ''} />)}</div>}
+            {queuedLevel !== null && <p className="slot-level slot-level--queued">{t('lands.queuedTo', { level: queuedLevel })}</p>}
+            {def && (
+              <div className="level-pips" aria-hidden="true">
+                {Array.from({ length: def.maxLevel }, (_, i) => (
+                  <span key={i} className={i < building.level ? 'on' : queuedLevel !== null && i < queuedLevel ? 'queued' : ''} />
+                ))}
+              </div>
+            )}
           </div>
         </div>
         {def && <p className="effect">{effectText(def, building.level, multiplier)}</p>}
-        {maxed ? (
+        {jobBox ? (
+          jobBox
+        ) : maxed ? (
           <p className="hint">{t('slot.maxed')}</p>
         ) : (
           cost &&
@@ -252,12 +369,32 @@ function SlotInspector({ me, land, slot, catalog, multiplier, act, busy }: { me:
               <span className="section-label">{t('slot.cost')}</span>
               <CostList cost={cost} available={available} />
               <MissingText cost={cost} available={available} />
+              {eta(building.level + 1) && <p className="hint">{eta(building.level + 1)}</p>}
               <button type="button" className="btn btn--primary btn--block" disabled={busy || !!missing} onClick={() => run(building.type, building.level + 1)}>
                 {t('slot.upgrade', { level: building.level + 1 })}
               </button>
             </div>
           )
         )}
+        {concurrency}
+        <FeedbackLine feedback={feedback} onDismiss={() => setFeedback(null)} />
+      </div>
+    );
+  }
+
+  if (jobBox) {
+    return (
+      <div className="slot-inspector">
+        {header}
+        <div className="slot-hero">
+          <BuildingThumb type={job?.type ?? ''} level={1} size={120} />
+          <div>
+            <h2>{td(`building.${job?.type}`)}</h2>
+            <p className="slot-level slot-level--queued">{t('slot.underConstruction')}</p>
+          </div>
+        </div>
+        {jobBox}
+        {concurrency}
         <FeedbackLine feedback={feedback} onDismiss={() => setFeedback(null)} />
       </div>
     );
@@ -267,6 +404,7 @@ function SlotInspector({ me, land, slot, catalog, multiplier, act, busy }: { me:
     <div className="slot-inspector">
       {header}
       <h2 className="slot-title">{t('slot.choose')}</h2>
+      {concurrency}
       <FeedbackLine feedback={feedback} onDismiss={() => setFeedback(null)} />
       <ul className="build-list">
         {catalog.buildings.map((def) => {
@@ -278,6 +416,7 @@ function SlotInspector({ me, land, slot, catalog, multiplier, act, busy }: { me:
               <div className="build-option__body">
                 <strong>{td(`building.${def.type}`)}</strong>
                 <span className="build-option__effect">{effectText(def, 0, multiplier)}</span>
+                <span className="build-option__effect">{t('slot.maxLevel', { max: def.maxLevel })}{eta(1) ? ` · ${eta(1)}` : ''}</span>
                 <CostList cost={cost} available={available} compact />
               </div>
               <button

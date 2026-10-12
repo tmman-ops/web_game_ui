@@ -1,0 +1,68 @@
+.soldier-portrait { display: inline-block; position: relative; width: 100%; height: 100%; isolation: isolate; vertical-align: middle; flex-shrink: 0; }
+.soldier-portrait img { display: block; width: 100%; height: 100%; object-fit: fill; }
+.soldier-portrait__cloth { position: absolute; inset: 0; background: var(--soldier-color); mask-size: 100% 100%; mask-repeat: no-repeat; mix-blend-mode: multiply; pointer-events: none; }
+.soldier-portrait__rig { display: block; width: 100%; height: 100%; overflow: visible; }
+.soldier-portrait__stance, .soldier-portrait__weapon { transform-box: view-box; animation-duration: var(--strike-ms, 2000ms); animation-timing-function: ease-in-out; animation-fill-mode: both; }
+/* Carry the weapon shoulder with the body; its local swing remains independent.
+   Foot/hoof pivots keep weight shifts grounded rather than sliding the portrait. */
+.soldier-portrait--infantry .soldier-portrait__stance { transform-origin: 190px 375px; animation-name: soldier-infantry-stance; }
+.soldier-portrait--cavalry .soldier-portrait__stance { transform-origin: 110px 375px; animation-name: soldier-cavalry-stance; }
+.soldier-portrait--archer .soldier-portrait__stance { transform-origin: 175px 380px; animation-name: soldier-archer-stance; }
+.soldier-portrait--infantry .soldier-portrait__weapon { animation-name: soldier-blade-swing; }
+.soldier-portrait--cavalry .soldier-portrait__weapon { animation-name: soldier-lance-thrust; }
+.soldier-portrait--archer .soldier-portrait__weapon { animation-name: soldier-bow-release; }
+.soldier-portrait__slash { animation: soldier-slash var(--strike-ms, 2000ms) ease-out both; }
+.soldier-portrait__arrow { animation: soldier-arrow var(--strike-ms, 2000ms) linear both; }
+@keyframes soldier-infantry-stance {
+  0%, 12%, 100% { transform: none; }
+  28% { transform: translate(-5px, 2px) rotate(-6deg) scaleY(.97); }
+  45%, 53% { transform: translate(7px, 0) rotate(8deg) scaleY(1.01); }
+  72% { transform: translate(2px, 2px) rotate(2deg) scaleY(.98); }
+  88% { transform: none; }
+}
+@keyframes soldier-cavalry-stance {
+  0%, 12%, 100% { transform: none; }
+  30% { transform: rotate(-7deg) scaleY(1.02); }
+  45%, 58% { transform: translate(6px, 0) rotate(5deg) scaleY(.97); }
+  76% { transform: rotate(-2deg) scaleY(1.01); }
+  92% { transform: none; }
+}
+@keyframes soldier-archer-stance {
+  0%, 10%, 100% { transform: none; }
+  34%, 40% { transform: rotate(-4deg) scaleY(.98); }
+  46% { transform: rotate(2deg); }
+  58% { transform: translate(-3px, 0) rotate(-2deg); }
+  85% { transform: none; }
+}
+@keyframes soldier-blade-swing {
+  0%, 12%, 100% { transform: rotate(0deg); }
+  28% { transform: rotate(-25deg); }
+  45%, 53% { transform: rotate(95deg); }
+  80% { transform: rotate(8deg); }
+}
+@keyframes soldier-lance-thrust {
+  0%, 12%, 100% { transform: rotate(0deg); }
+  30% { transform: translateX(-5px) rotate(65deg); }
+  45%, 58% { transform: translateX(8px) rotate(108deg); }
+  80% { transform: rotate(20deg); }
+}
+@keyframes soldier-bow-release {
+  0%, 10%, 100% { transform: none; }
+  34%, 40% { transform: translateX(-30px) rotate(-18deg); }
+  46% { transform: translateX(10px) rotate(5deg); }
+  60%, 85% { transform: none; }
+}
+@keyframes soldier-slash {
+  0%, 36%, 65%, 100% { opacity: 0; }
+  44%, 50% { opacity: .9; }
+}
+@keyframes soldier-arrow {
+  0%, 39% { opacity: 0; transform: translateX(-18px); }
+  40% { opacity: 1; transform: translateX(-18px); }
+  55% { opacity: 1; transform: translateX(180px); }
+  56%, 100% { opacity: 0; transform: translateX(190px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .soldier-portrait .soldier-portrait__stance, .soldier-portrait .soldier-portrait__weapon { animation: none; }
+  .soldier-portrait__slash, .soldier-portrait__arrow { animation: none; opacity: 0; }
+}

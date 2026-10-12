@@ -1,9 +1,26 @@
 // Typed client for the economy-alpha API (docs/api-contract.md).
 // The server is authoritative; this module never invents or adjusts values.
+import type { Army, ArmySlot, Gate } from './battle/types';
+
+export interface CityArmy extends Omit<Army, 'classification'> {
+  ownerId: string | null;
+  leaderId: string | null;
+  cityId: string;
+  classification: string | null;
+  destinationCityId: string | null;
+  targetX: number | null;
+  targetY: number | null;
+  departsAt: string | null;
+  arrivesAt: string | null;
+}
+export interface Battlefield { cityId: string; size: number; mode: string; gates: Gate[]; armies: CityArmy[] }
+export interface Formation { landId: string; leaderId: string; type: string; slots: ArmySlot[]; food: number; x: number; y: number }
 
 export interface SessionUser {
   id: string;
   username: string;
+  /** True when the account may publish balance changes (server still authorises). */
+  admin?: boolean;
 }
 
 export interface Session {
@@ -39,6 +56,11 @@ export interface City {
   multiplier: number;
   initial: boolean;
   neutralSoldiers: number;
+  /**
+   * Presentation-only: true while a battle is being fought at this city. The backend does not
+   * send this yet, so it is normally absent; the map never infers it from troops or ownership.
+   */
+  battleActive?: boolean;
 }
 
 export interface Route {
@@ -96,7 +118,22 @@ export interface CatalogUnit {
   range: number;
 }
 
+/** Published timing and production rules for the active balance revision. */
+export interface CatalogRules {
+  /** Already folded into CatalogBuilding.baseProductionPerHour; shown for reference only. */
+  productionMultiplier: number;
+  resourceMaxLevel: number;
+  otherMaxLevel: number;
+  buildingSecondsPerLevel: number;
+  trainingSecondsPerSoldier: number;
+  transferSecondsPerRoute: number;
+  transferMoneyPerResource: number;
+  travelSecondsPerRoute: Record<string, number>;
+}
+
 export interface Catalog {
+  rules: CatalogRules;
+  revision: number;
   buildings: CatalogBuilding[];
   units: CatalogUnit[];
   recruitCost: number;
@@ -155,11 +192,41 @@ export interface Player {
   kills: number;
 }
 
+export type JobKind = 'BUILD' | 'TRAIN' | 'TRANSFER';
+export type JobStatus = 'PENDING' | 'WAITING_STORAGE';
+
+/** A server-owned timed job. Completion is only ever reported by the server. */
+export interface Job {
+  id: string;
+  kind: JobKind;
+  landId: string;
+  targetLandId: string | null;
+  type: string | null;
+  slot: number | null;
+  targetLevel: number | null;
+  tier: number | null;
+  count: number | null;
+  wood: number;
+  iron: number;
+  food: number;
+  moneyCost: number;
+  startedAt: string;
+  finishesAt: string;
+  status: JobStatus;
+}
+
 export interface Me {
   player: Player;
   lands: Land[];
   leaders: Leader[];
   recruitAvailableAt: string | null;
+  jobs: Job[];
+}
+
+/** Admin balance envelope; `revision` guards against concurrent publication (409). */
+export interface BalanceEnvelope {
+  revision: number;
+  balance: Record<string, unknown>;
 }
 
 /** Error raised for any failed request. `status` 0 means the network failed. */
@@ -221,8 +288,8 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
 
 export const api = {
   session: () => request<Session>('GET', '/api/session'),
-  register: (username: string, password: string) =>
-    request<Session>('POST', '/api/auth/register', { username, password }),
+  register: (username: string, password: string, countryId: string) =>
+    request<Session>('POST', '/api/auth/register', { username, password, countryId }),
   login: (username: string, password: string) =>
     request<Session>('POST', '/api/auth/login', { username, password }),
   logout: () => request<{ ok: boolean }>('POST', '/api/auth/logout'),
@@ -237,4 +304,12 @@ export const api = {
     request<Me>('POST', `/api/lands/${encodeURIComponent(landId)}/train`, { type, tier, count }),
   transfer: (landId: string, targetLandId: string, supplies: { wood: number; iron: number; food: number }) =>
     request<Me>('POST', `/api/lands/${encodeURIComponent(landId)}/transfer`, { targetLandId, ...supplies }),
+  adminBalance: () => request<BalanceEnvelope>('GET', '/api/admin/balance'),
+  publishBalance: (envelope: BalanceEnvelope) => request<BalanceEnvelope>('POST', '/api/admin/balance', envelope),
+  battlefield: (cityId: string) => request<Battlefield>('GET', `/api/cities/${encodeURIComponent(cityId)}/battlefield`),
+  armies: () => request<CityArmy[]>('GET', '/api/armies'),
+  formArmy: (formation: Formation) => request<CityArmy[]>('POST', '/api/armies', formation),
+  moveArmy: (id: string, x: number, y: number) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/position`, { x, y }),
+  marchArmy: (id: string, cityId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/march`, { cityId }),
+  disbandArmy: (id: string, landId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/disband`, { landId }),
 };

@@ -1,6 +1,6 @@
 # Run Four Banners on your Windows computer
 
-This guide runs the **economy alpha**, not the complete war game. You can explore the 200-city map, register an account, build/upgrade 4×4 lands, transfer supplies, recruit leaders, and train soldiers. PostgreSQL saves progress and sessions. Combat, marching, AI players/commanders, groups, progression from kills, conquest, and season resolution are not implemented yet.
+This guide runs the **economy/city alpha**, not the complete war game. It includes timed construction/training/transfers, city deployments, friendly marching, an admin balance editor, and a separate mock combat sandbox. PostgreSQL saves real progress and sessions. Live battles, AI players/commanders, groups, kill progression, conquest, and season resolution are not implemented yet.
 
 The two repositories must contain this implementation before cloning. Local work in an Amp thread is not automatically on GitHub. No Docker, paid domain, or cloud database is required.
 
@@ -113,23 +113,67 @@ The URL is public; it is not an access-control secret. This is an early testing 
 
 **Tunnel limitations:** [Cloudflare documents](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) no uptime guarantee, a limit of 200 in-flight requests, and no Server-Sent Events. This alpha uses HTTP polling, not SSE. This limit is not a supported-player count; 990 server-controlled AI players are a future target, not currently running.
 
+### Standalone simulator on a separate port
+
+The combat simulator can run without the Java server, PostgreSQL, or an account. In PowerShell:
+
+```powershell
+Set-Location D:\web_game_ui
+npm.cmd ci
+npm.cmd run build:simulator
+npm.cmd run start:simulator
+```
+
+Open **http://127.0.0.1:4174** on your computer. The main game stays on port 8080, with its existing startup commands. To change only the simulator port, use `npm.cmd run start:simulator -- --port 4180`. An occupied port fails explicitly instead of silently choosing another port. Keep this window open; Ctrl+C stops only the simulator. Rebuild it after updating the UI code.
+
+The simulator serves the independent static `dist-simulator` build, not the main game or its API. Each browser has its own temporary simulation; reloading clears it. This is not a shared multiplayer battle server.
+
+For a **separate temporary internet URL**, leave the simulator running and open another PowerShell window:
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:4174
+```
+
+Copy the printed `trycloudflare.com` hostname. Stop only the simulator with Ctrl+C, allow that exact hostname, then restart it in its original window:
+
+```powershell
+$env:SIMULATOR_HOSTNAME = 'replace-with-the-printed-hostname.trycloudflare.com'
+npm.cmd run start:simulator
+```
+
+Use the actual hostname without `https://` or a trailing slash. Keep the tunnel running during this restart and open its printed HTTPS URL. If you changed the simulator port, use that same port in both commands. A replacement tunnel gets a new hostname, so update this variable and restart the simulator. Host checking remains enabled; do not disable it globally. The temporary static preview is for testing, not production hosting, and has no login/access restrictions.
+
 ## 6. First things to try
 
-1. Create an account. The server assigns a country and a starter land; there is no shared default login.
+1. Create an account and choose your country. The server assigns a starter city/land; there is no shared default login.
 2. Explore cities and routes in **World**. Only the public city bonus is visible, not another player's productivity.
 3. Open **My lands**, select an empty cell, and construct an Infantry barracks. Click an existing building to upgrade it.
-4. Open **Barracks** and train a small number of tier-1 infantry. Higher tiers require matching barracks levels. Soldiers remain in the land's reserve in this milestone.
+4. Wait for construction, then open **Barracks** and train a small number of tier-1 infantry. Higher tiers require matching completed barracks levels. Soldiers enter the land's reserve when training completes.
 5. Open **Leaders** and recruit a leader. The default cost is 800 money and the default cooldown is 30 minutes.
 6. Establish a second land in another friendly city. From the original land, use **Supply another land** to send wood/iron/food so construction can begin. New lands do not generate free starter resources.
 7. Switch between **English** and **繁體中文**. Sign out, sign back in, or restart the server and check that progress remains.
+8. Click a city to open its 25×25 deployment grid. Neutral cities contain ten armies (6 normal, 3 elite, 1 command). In your city, form an army from reserves with an available leader. Select it, choose a cell, then move. Only connected friendly-city marches are enabled.
+9. Open **Battle sandbox** to create armies with forms and press **Start**. Or use **Test this deployment in sandbox** in a city to copy its current positions. Pause, step, change playback speed, or queue reinforcements. Results never affect the live game; leaving/reloading discards the mock battle.
 
-Prototype defaults: 3,000 starter money plus 500 money for the first UTC day, 600 each of wood/iron/food, five starter buildings, 4,000 starter storage per land resource, instant construction/training/supply transfers. These are prototype values, not approved final game balance.
+Prototype defaults: 3,000 starter money plus 500 money for the first UTC day, 600 each of wood/iron/food, five starter buildings, 4,000 starter storage per land resource. Production is doubled and producer buildings can reach level 10. Construction takes 60 seconds × target level; training 2 seconds/soldier; transfers 60 seconds/route and 0.1 money/resource rounded up. Different plots can build simultaneously. These values can be tuned and are not final balance.
+
+### Enable your admin account
+
+First register an ordinary game account. After the updated Java server has applied its migrations, connect to **four_banners** in SQL Shell/pgAdmin as the database owner or administrator. Replace the example name with your account:
+
+```sql
+UPDATE game_user SET is_admin = TRUE WHERE lower(username) = lower('your_game_username');
+```
+
+Check that exactly one row changed. Sign out/in or reload the game, then open **Admin** in the navigation. There is no default admin password and normal players cannot grant themselves admin rights. Do not expose your database publicly.
+
+Edit numeric fields and click **Publish revision**. Economy production/costs, building/training/transfer timings, friendly travel times, storage, recruitment, and leader profiles are editable. Publication validates values and checks for conflicting edits. Existing jobs/marches retain their paid costs and deadlines. Mock combat damage settings are in the sandbox, not global live battle configuration.
 
 ## 7. Configuration, updates, and backups
 
 - To change database host/name/user, set `DB_URL` (JDBC URL) and `DB_USERNAME` in the PowerShell window before starting. The password prompt is used unless `DB_PASSWORD` is already set in that process. Never commit passwords.
 - For nonstandard checkout locations, pass `-UiPath` to the build script (UI root) and start script (UI `dist` directory).
-- Copy `src\main\resources\balance-default.json` in the server repo to ignored `balance.local.json`, edit it, and set `$env:GAME_BALANCE_PATH = 'D:\web_game_server\balance.local.json'` before starting. This alpha loads balance **on restart**, not live. Old elapsed production is settled at the old persisted rates before new rates apply. Do not run two server instances against one game database.
+- Prefer the in-game **Admin** page for live balance edits. Values persist in PostgreSQL. An optional `GAME_BALANCE_PATH` JSON file is a startup override: a changed file settles players at old rates before applying new values; an unchanged file does not replace admin edits. If you used an older custom file, update it from the new `src\main\resources\balance-default.json`, including `rules`. Do not run two server instances against one game database.
 - Update both checkouts, stop the server, back up the database, rebuild, then restart. Never delete PostgreSQL's data directory or run a database reset to perform an ordinary update.
 
 For a database backup, use `pg_dump` from your PostgreSQL installation's `bin` directory (or add that directory to PATH). Stop the game briefly and run:

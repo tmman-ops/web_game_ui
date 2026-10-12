@@ -1,0 +1,14 @@
+.city-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; }
+.city-controls, .city-formation { padding: 20px; border: 1px solid var(--line, #cbbd9f); background: var(--paper, #f7efdc); border-radius: 8px; }
+.city-controls { display: flex; flex-direction: column; gap: 12px; }
+.city-controls hr { width: 100%; border: 0; border-top: 1px solid var(--line, #cbbd9f); }
+.city-controls h2, .city-formation h2 { font-size: 20px; margin: 0 0 8px; }
+.city-controls p, .city-formation p { font-size: 13px; line-height: 1.6; }
+.city-formation { margin-top: 20px; }
+.city-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.city-slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.city-slots fieldset { min-width: 0; padding: 12px; border: 1px solid #cbbd9f; }
+.city-slots label { display: block; font-size: 12px; margin: 5px 0; }
+.city-open { margin-top: 12px; }
+@media (max-width: 1100px) { .city-layout { grid-template-columns: minmax(0, 1fr); } .city-controls { display: grid; grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .city-controls { display: flex; } .city-fields, .city-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

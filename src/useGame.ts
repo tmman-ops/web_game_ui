@@ -23,7 +23,7 @@ export interface GameState {
   retryBoot: () => void;
   refreshNow: () => void;
   login: (username: string, password: string) => Promise<ActionResult | { ok: true }>;
-  register: (username: string, password: string) => Promise<ActionResult | { ok: true }>;
+  register: (username: string, password: string, countryId: string) => Promise<ActionResult | { ok: true }>;
   logout: () => Promise<void>;
   /** Runs an economy command; on success the returned Me replaces local state. */
   act: (command: () => Promise<Me>) => Promise<ActionResult>;
@@ -150,8 +150,8 @@ export function useGame(): GameState {
       try {
         const tasks: Promise<boolean>[] = [loadMe()];
         if (includeWorld) tasks.push(loadWorld());
-        // Recover catalogue if the first attempt failed.
-        tasks.push(catalog ? Promise.resolve(true) : loadCatalog());
+        // Live admin publication can change prices, durations and production without a restart.
+        tasks.push(loadCatalog());
         const results = await Promise.all(tasks);
         const failed = results.some((ok) => !ok);
         setOffline(failed);
@@ -224,7 +224,7 @@ export function useGame(): GameState {
     [authWith],
   );
   const register = useCallback(
-    (username: string, password: string) => authWith(() => api.register(username, password)),
+    (username: string, password: string, countryId: string) => authWith(() => api.register(username, password, countryId)),
     [authWith],
   );
 

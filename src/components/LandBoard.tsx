@@ -47,9 +47,11 @@ interface Props {
   cityLabel: string;
   selectedSlot: number | null;
   onSelect: (slot: number) => void;
+  /** Plots with a queued construction job: slot → target level (not yet reached). */
+  pending?: Map<number, number>;
 }
 
-export function LandBoard({ land, cityLabel, selectedSlot, onSelect }: Props) {
+export function LandBoard({ land, cityLabel, selectedSlot, onSelect, pending }: Props) {
   const { t, td } = useI18n();
   const refs = useRef<(SVGGElement | null)[]>([]);
   const bySlot = new Map(land.buildings.map((b) => [b.slot, b]));
@@ -106,16 +108,17 @@ export function LandBoard({ land, cityLabel, selectedSlot, onSelect }: Props) {
         const inset = HALF - 3;
         const tile = [P(u - inset, v - inset), P(u + inset, v - inset), P(u + inset, v + inset), P(u - inset, v + inset)];
         const [cx, cy] = P(u, v);
+        const queued = pending?.get(slot);
         const label = `${t('lands.plot', { n: slot + 1 })}, ${t('lands.plotPos', { r: r + 1, c: c + 1 })}: ${
           b ? `${td(`building.${b.type}`)} ${t('lands.lv', { level: b.level })}` : t('lands.emptyPlot')
-        }`;
+        }${queued !== undefined ? ` · ${t('lands.queuedTo', { level: queued })}` : ''}`;
         return (
           <g
             key={slot}
             ref={(el) => {
               refs.current[slot] = el;
             }}
-            className={`plot${selected ? ' is-selected' : ''}${b ? ' is-built' : ' is-empty'}`}
+            className={`plot${selected ? ' is-selected' : ''}${b ? ' is-built' : ' is-empty'}${queued !== undefined ? ' is-queued' : ''}`}
             role="button"
             tabIndex={selected || (selectedSlot === null && slot === 0) ? 0 : -1}
             aria-pressed={selected}
@@ -124,7 +127,13 @@ export function LandBoard({ land, cityLabel, selectedSlot, onSelect }: Props) {
             onKeyDown={onKey(slot)}
           >
             <polygon className="plot__tile" points={pointsToString(tile)} fill={(r + c) % 2 === 0 ? '#93b66d' : '#8aae64'} />
-            {!b && (
+            {!b && queued !== undefined && (
+              <g className="plot__construction" aria-hidden="true">
+                <polygon points={pointsToString([P(u - 24, v - 24), P(u + 24, v - 24), P(u + 24, v + 24), P(u - 24, v + 24)])} fill="#d9c08a" fillOpacity={0.55} stroke="#8a6a2c" strokeDasharray="5 3" strokeWidth={1.4} />
+                <path d={`M${cx - 12} ${cy + 4}l12 -18l12 18M${cx - 8} ${cy - 2}h16`} stroke="#6b4a1e" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+              </g>
+            )}
+            {!b && queued === undefined && (
               <g className="plot__empty" aria-hidden="true">
                 <polygon points={pointsToString([P(u - 18, v - 18), P(u + 18, v - 18), P(u + 18, v + 18), P(u - 18, v + 18)])} fill="none" stroke="#f3e9d2" strokeOpacity={0.7} strokeDasharray="4 4" strokeWidth={1.2} />
                 <path d={`M${cx - 5} ${cy}h10M${cx} ${cy - 5}v10`} stroke="#f3e9d2" strokeOpacity={0.8} strokeWidth={1.6} strokeLinecap="round" />
@@ -145,11 +154,25 @@ export function LandBoard({ land, cityLabel, selectedSlot, onSelect }: Props) {
         {land.buildings.map((b) => {
           const { u, v } = tileCenter(b.slot);
           const [x, y] = P(u + HALF - 10, v + HALF - 10);
+          const queued = pending?.get(b.slot);
+          const w = queued !== undefined ? 34 : b.level >= 10 ? 24 : 20;
           return (
             <g key={b.slot} transform={`translate(${x} ${y})`}>
-              <rect x={-10} y={-8} width={20} height={15} rx={3} fill={BADGE_COLORS[b.type] ?? '#3a2e22'} stroke="#f3e9d2" strokeWidth={1.4} />
+              <rect x={-w / 2} y={-8} width={w} height={15} rx={3} fill={BADGE_COLORS[b.type] ?? '#3a2e22'} stroke={queued !== undefined ? '#e8d29c' : '#f3e9d2'} strokeWidth={1.4} strokeDasharray={queued !== undefined ? '3 2' : undefined} />
               <text x={0} y={3.5} textAnchor="middle" fontSize={10.5} fontWeight={700} fill="#fbf4e2" fontFamily="system-ui, sans-serif">
-                {b.level}
+                {queued !== undefined ? `${b.level}→${queued}` : b.level}
+              </text>
+            </g>
+          );
+        })}
+        {[...(pending ?? [])].filter(([slot]) => !bySlot.has(slot)).map(([slot, level]) => {
+          const { u, v } = tileCenter(slot);
+          const [x, y] = P(u + HALF - 10, v + HALF - 10);
+          return (
+            <g key={`q${slot}`} transform={`translate(${x} ${y})`}>
+              <rect x={-14} y={-8} width={28} height={15} rx={3} fill="#8a6a2c" stroke="#e8d29c" strokeWidth={1.4} strokeDasharray="3 2" />
+              <text x={0} y={3.5} textAnchor="middle" fontSize={10.5} fontWeight={700} fill="#fbf4e2" fontFamily="system-ui, sans-serif">
+                {`→${level}`}
               </text>
             </g>
           );

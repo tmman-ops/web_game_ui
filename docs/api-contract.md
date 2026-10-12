@@ -1,13 +1,13 @@
 # Economy alpha API contract
 
-Implementation milestone: accounts, world inspection, private land economy, buildings, recruitment, and soldier training. Combat, marching, groups, live battle transport, autonomous AI, and season resolution are not included yet. The full game specification remains the target.
+Implementation milestone: accounts, economy with timed jobs, live admin balance edits, city deployments, friendly marching, and browser-only mock combat. Authoritative live battles, conquest, groups, autonomous AI, and season resolution are not included yet. See [data and flows](data-and-flows.md) for persistence and sequence diagrams.
 
 All endpoints use JSON. Error responses are `{ "code": "STABLE_CODE", "message": "Human readable explanation" }` with an appropriate non-2xx HTTP status. Times are ISO-8601 UTC strings. IDs are strings. Mutations use `X-CSRF-TOKEN` from `GET /api/session`; authentication uses an HttpOnly session cookie. Fetch uses same-origin credentials. Anonymous callers can inspect the world/catalog but not player state.
 
 ## Authentication
 
-- `GET /api/session` → `{ authenticated: boolean, csrfToken: string, user: {id, username} | null }`.
-- `POST /api/auth/register` with `{username, password}` → same response as session. Username 3–24 ASCII letters/digits/underscore, password 10–128 characters. Assign the player to the least-populated surviving country and an initial city automatically. Do not send passwords in logs or query strings.
+- `GET /api/session` → `{ authenticated: boolean, csrfToken: string, user: {id, username, admin} | null }`.
+- `POST /api/auth/register` with `{username, password, countryId}` → same response as session. Username 3–24 ASCII letters/digits/underscore, password 10–128 characters. Choose a surviving country; server assigns an initial city (or a remaining friendly city). Omitting countryId retains automatic least-populated assignment for older clients. The UI requires a choice. Do not send passwords in logs or query strings.
 - `POST /api/auth/login` with `{username, password}` → session response.
 - `POST /api/auth/logout` → `{ok:true}`. Refetch session afterward.
 
@@ -27,6 +27,8 @@ interface World {
 
 Map coordinates fit a 1600×1000 logical canvas. Multipliers are 1, 1.5, 3. Start with exactly 200 seeded cities, four countries with four starting cities each, and 100/80/20 cities by multiplier. Starting cities are multiplier 1; high-value cities are in the interior. The route graph must be connected. Seed once into PostgreSQL; never regenerate on restart.
 
+The UI renders village/town/castle icons at these tiers. It also accepts an optional `city.battleActive: boolean` to render roof fire and a battle label; **the current server does not send this field or start live wars**. Missing/false means no fire. This is presentation support for the future battle service, not an implemented server battle endpoint.
+
 `GET /api/catalog` returns:
 
 ```ts
@@ -36,10 +38,14 @@ interface Catalog {
   units: { type: string; tier: number; cost: Cost; building: string; movement: number; range: number }[];
   recruitCost: number; recruitCooldownSeconds: number;
   landCost: number; maxLands: number; maxLeaders: number; baseCapacity: number; warehouseCapacityPerLevel: number;
+  rules: { productionMultiplier: number; resourceMaxLevel: number; otherMaxLevel: number;
+    buildingSecondsPerLevel: number; trainingSecondsPerSoldier: number;
+    transferSecondsPerRoute: number; transferMoneyPerResource: number;
+    travelSecondsPerRoute: Record<string, number> };
 }
 ```
 
-Building types: `LUMBERYARD`, `IRON_MINE`, `FARM`, `MARKET`, `WAREHOUSE`, `INFANTRY_BARRACKS`, `CAVALRY_BARRACKS`, `ARCHERY_RANGE`. Resources: `wood`, `iron`, `food`, `money`. Unit types: `INFANTRY`, `CAVALRY`, `ARCHER`; tiers 1–4. Building upgrade cost is base cost multiplied by the destination level. Production is base rate × building level × city multiplier. Warehouse capacity is base capacity plus capacity-per-level summed over all warehouses. No money cap.
+Building types: `LUMBERYARD`, `IRON_MINE`, `FARM`, `MARKET`, `WAREHOUSE`, `INFANTRY_BARRACKS`, `CAVALRY_BARRACKS`, `ARCHERY_RANGE`. Resources: `wood`, `iron`, `food`, `money`. Unit types: `INFANTRY`, `CAVALRY`, `ARCHER`; tiers 1–4. Building upgrade cost is base cost multiplied by the destination level. Production is catalogue base rate × building level × city multiplier: the catalogue base rate **already includes** the global production multiplier (default 2). Resource buildings, including MARKET, default to level 10 maximum; others to level 4. Warehouse capacity is base capacity plus capacity-per-level summed over all warehouses. No money cap.
 
 ## Private state
 
@@ -56,6 +62,10 @@ interface Me {
   }[];
   leaders: { id: string; name: string; nameZh: string; rarity: string; level: number; attack: number; speed: number; leadership: number; attackGrowth: number; speedGrowth: number; leadershipGrowth: number }[];
   recruitAvailableAt: string | null;
+  jobs: { id: string; kind: 'BUILD' | 'TRAIN' | 'TRANSFER'; landId: string; targetLandId: string | null;
+    type: string | null; slot: number | null; targetLevel: number | null; tier: number | null; count: number | null;
+    wood: number; iron: number; food: number; moneyCost: number;
+    startedAt: string; finishesAt: string; status: 'PENDING' | 'WAITING_STORAGE' }[];
 }
 ```
 
@@ -66,13 +76,37 @@ Rates are per hour. Slots are row-major 0–15. Production is settled server-sid
 All successful economy commands return the updated `Me` response. Serialize concurrent mutations of a player's economy and settle elapsed production at the old rate before changing buildings.
 
 - `POST /api/lands` `{cityId}`: establish one land in a friendly city; maximum 15 total and one per player per city for this alpha. Charge catalogue land cost. New lands start empty; only a new account receives starter resources/buildings.
-- `POST /api/lands/{landId}/build` `{slot,type}`: build into an empty cell or upgrade the same building type by one level. Reject occupied different types, invalid slots, insufficient balances, foreign land, and max-level upgrades.
-- `POST /api/lands/{landId}/transfer` `{targetLandId,wood,iron,food}`: instant alpha transfer between different lands owned by this player. Quantities must be nonnegative integers with at least one positive amount. Reject insufficient source resources, foreign lands, or destination capacity overflow without partial transfers. Money stays player-wide. This makes new empty lands usable; final logistics rules remain open.
+- `POST /api/lands/{landId}/build` `{slot,type}`: charge upfront and schedule construction/upgrade. Different plots run concurrently; the same plot rejects another job until completion. Duration = destination level × buildingSecondsPerLevel. Old production continues during upgrades. Reject occupied different types, invalid slots, insufficient balances, foreign land, and max-level upgrades.
+- `POST /api/lands/{landId}/transfer` `{targetLandId,wood,iron,food}`: charge source cargo and ceil(total quantity × transferMoneyPerResource) upfront. Duration = shortest route hops × transferSecondsPerRoute. Quantities must be nonnegative integers with at least one positive amount. Reject insufficient funds/resources or foreign lands. Full destination storage holds arrived cargo intact in WAITING_STORAGE until space is available. Money stays player-wide.
 - `POST /api/leaders/recruit` `{cityId}`: friendly city with an owned land, global per-player cooldown, maximum 20 leaders, deduct money. Rarity S–E, varied starting stats and growth. No pay-to-reroll or dismissal in this milestone.
-- `POST /api/lands/{landId}/train` `{type,tier,count}`: instant alpha training, count 1–1000. Require corresponding barracks at least the requested tier and charge per-soldier costs. Soldiers stay in this land's reserve. Marching and forming armies are not implemented.
+- `POST /api/lands/{landId}/train` `{type,tier,count}`: timed training, count 1–1000. Require completed corresponding barracks at least the requested tier and charge per-soldier costs upfront. Duration = count × trainingSecondsPerSoldier. Training jobs serialize per land and troop type; other types/lands may train concurrently. Completed soldiers enter that land's reserves.
 
-## Prototype defaults and limitations
+Jobs keep their booked costs and deadlines after admin changes. Completion is transactional and exactly once; settlement splits elapsed production at job deadlines. There is a 200-active-job safety limit per player.
 
-Use configurable startup values in a server-side balance JSON file; no public admin mutation endpoint yet. Restart to load changes, settling pre-restart production with persisted old values first. Live version publication is a later milestone. Building and training actions finish immediately in this alpha; permanent queues are deferred. No AI accounts should be advertised as running if not implemented. Display an explicit economy-alpha notice, not dummy battle/group controls.
+## Administration
+
+- `GET /api/admin/balance` → `{revision,balance}`. Admin only.
+- `POST /api/admin/balance` `{revision,balance}` → updated snapshot. Admin and CSRF required; stale revision returns 409. Validate the complete numeric configuration before applying. Settle all existing players at old production rates, then publish and audit atomically. New rates apply from publication forward; existing jobs/marches keep their booked deadlines.
+
+Default timings: build 60 seconds × destination level; train 2 seconds per soldier; transfer 60 seconds per route and 0.1 money per resource (rounded up); friendly march infantry/archer 120 and cavalry 60 seconds per route. These are editable prototype defaults.
+
+The Admin page covers persisted economy/leader/travel balance numbers, not structural rules such as 25×25 size or the future live battle engine. Mock combat damage/HP/food/round limits are separate controls in the sandbox and are not server-wide configuration.
+
+## City deployments
+
+- `GET /api/cities/{cityId}/battlefield` → `{cityId,size:25,mode:'PEACE',gates,armies}`. Authenticated players may see every city. Gates identify connected cities and perimeter cells. Neutral cities persist ten formations, split 6 NORMAL / 3 ELITE / 1 COMMAND, retaining the city's existing total soldiers.
+- `GET /api/armies` → own formations, including in-transit armies.
+- `POST /api/armies` `{landId,leaderId,type,slots:[{tier,count}],food,x,y}` → own formations. Reserve one leader, deduct soldiers/food from owned land, enforce capacity leadership × 20. One type, up to five ordered slots; coordinates 0–24.
+- `POST /api/armies/{id}/position` `{x,y}` → own formations. Own idle army in a friendly city only. Persist movement deadline at 2 cells/second, Manhattan movement, friendly overlap allowed.
+- `POST /api/armies/{id}/march` `{cityId}` → own formations. Directly connected friendly cities only, arrival at the connecting gate. Uses configured troop-type travel time; no leader-speed effect.
+- `POST /api/armies/{id}/disband` `{landId}` → own formations. Must have arrived; owned land in same city, with room for carried food. Return soldiers and food, free leader.
+
+Formation fields include id, ownerId, leaderId, name, countryId, color, cityId, type, x/y, attack/speed/leadership, food, slots, classification, destinationCityId, targetX/Y, departsAt, arrivesAt. Due arrival is derived on reads and materialized on the next mutation. Empty slots are omitted. Neutral layout is generated once, not randomized on each visit.
+
+## Prototype limits
+
+The city grid can seed a sandbox copy without repositioning defenders. Sandbox Start freezes local settings; ordered actions/animations, reinforcement admission on the next round, and outcomes are browser-only. No rewards, casualties, or conquest reach PostgreSQL. Refresh discards the mock battle. Live combat preserving these deployments remains pending.
+
+Admin settings persist across restarts. An explicitly changed GAME_BALANCE_PATH file can override them at startup; an unchanged file cannot. Old custom files must be updated with the new rules object. No AI accounts are running yet.
 
 Use a persistent, single-instance PostgreSQL backend. The built UI will be served by Spring Boot on the same port as `/api`, avoiding a second public origin or CORS wildcard. In development, Vite proxies `/api` to the loopback Java server. Build output must not be committed.

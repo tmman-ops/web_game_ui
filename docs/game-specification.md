@@ -74,6 +74,10 @@ Use original or appropriately licensed art. Wood, iron, and food displays refer 
 
 There are three troop types, each with four tiers. Every type/tier combination needs distinguishable imagery, resource costs, and abilities.
 
+Approved visual direction: original Japanese-cartoon-inspired chibi characters, following the approved twelve-soldier concept in the [design discussion](https://ampcode.com/threads/T-01a12389-ee30-774f-bead-168d99e89d6b). Soldier colours identify their country, not their troop type: infantry, cavalry, and archers from the same country share its identifying colour, including during attack animations. This supersedes the concept sheet's red infantry, blue cavalry, and green archers. Weapons and mounts distinguish troop types; equipment becomes more elaborate across the four tiers. The UI now uses transparent cutouts from the supplied illustration, with separate cloth masks for country colouring, in barracks, city formations, and the combat sandbox. Sandbox attacks animate those cutouts; authoritative live battles remain unimplemented.
+
+Proposed application: use country colours on cloth, capes, shield markings, and horse coverings while retaining natural skin, hair, horse, and metal colours. Pair colour with a country emblem or label so colour alone is not required to identify allegiance. Neutral-army styling remains to be chosen.
+
 | Type | Battlefield movement per turn | Attack range | Counters |
 | --- | --- | --- | --- |
 | Infantry | 3 cells | 1 cell | Archers |
@@ -143,6 +147,12 @@ A counter matchup causes 50% additional damage. Base damage, defence, health, an
 ### Presentation and outcomes
 
 - Each occupied slot attack has approximately a two-second animation.
+- Confirmed: the chibi soldiers themselves animate while attacking, rather than showing only a static image or changing troop counts. Each attack shows the acting slot's troop type and tier.
+- The sandbox attack viewer puts the receiving army on the left and the acting army on the right, with five slot positions and the leader's name, attack, speed, and leadership above each side. It advances through individual strikes; destroyed slots disappear before the next strike. Unoccupied positions are placeholders, not attacking slots.
+- The defender's visible slots run **5–4–3–2–1** from left to right, opposite the attacker's **1–2–3–4–5**. This mirrors presentation only; logical slot 1 still receives damage first.
+- Battlefield icons show five slot counts beneath them. Movement highlights the acting army, names it, shows its route, and dims the others.
+- Implemented cutout choreography separates weapon arms from the supplied illustration: infantry swing bladed polearms, cavalry lower/thrust lances, and archers draw/release their bow or crossbow with an arrow projectile. Wind-up, impact, and recovery fit within the existing per-slot animation interval. Weapon animation honours pause, playback speed, and reduced motion. A visual lunge does not grant extra battlefield movement or range, and a target's hit reaction is not a retaliatory attack.
+- The same sandbox also has an independent static build and port, requiring no game server, database, or login. Each browser runs its own temporary simulation; it is not a separate multiplayer battle service.
 - Movement is displayed at two cells per second; this is animation speed, not a change to the movement allowance.
 - Ordinary battles are expected to finish around 15 rounds; this is an expectation, not a forced cutoff.
 - Every battle has a maximum of 100 rounds. Defenders win if the attacker has not won by then.

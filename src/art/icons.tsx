@@ -1,5 +1,6 @@
-// Original SVG iconography for Four Banners. All artwork is drawn in code.
+// UI iconography and the shared illustrated soldier portraits.
 import type { ReactNode, SVGProps } from 'react';
+import { SoldierPortrait } from './SoldierPortrait';
 
 type IconProps = { size?: number; title?: string; className?: string };
 
@@ -144,90 +145,8 @@ export function UiIcon({ kind, ...props }: IconProps & { kind: 'plus' | 'minus' 
 
 /* ---------- Soldiers: 3 types × 4 tiers ---------- */
 
-const TYPE_FIELD: Record<string, string> = {
-  INFANTRY: '#8c4a32',
-  CAVALRY: '#34506e',
-  ARCHER: '#56662c',
-};
-
-const TIER_METAL: Record<number, { fill: string; edge: string }> = {
-  1: { fill: '#a9794a', edge: '#5e3d1f' },
-  2: { fill: '#8f9aa3', edge: '#3d454c' },
-  3: { fill: '#d3d8dc', edge: '#5d666e' },
-  4: { fill: '#d8ae4f', edge: '#7a5418' },
-};
-
-function tierFrame(tier: number): string {
-  switch (tier) {
-    case 1:
-      return 'M32 4a28 28 0 1 1 0 56a28 28 0 1 1 0-56z';
-    case 2:
-      return 'M32 3 56 10v20c0 15-10 26-24 31C18 56 8 45 8 30V10z';
-    case 3:
-      return 'M32 3 57 17.5v29L32 61 7 46.5v-29z';
-    default:
-      return 'M32 2l7.6 10.7 13.1-.6-2.3 12.9L60 32l-9.6 7 2.3 12.9-13.1-.6L32 62l-7.6-10.7-13.1.6 2.3-12.9L4 32l9.6-7-2.3-12.9 13.1.6z';
-  }
-}
-
-function UnitGlyph({ type, tier }: { type: string; tier: number }) {
-  const ink = '#f4ead2';
-  const s = { fill: 'none', stroke: ink, strokeWidth: 2.4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  if (type === 'CAVALRY') {
-    return (
-      <g>
-        <path d="M22 44c1-8 4-13 8-17l-2-6 5 3c6-1 11 2 13 7l3 6-4 2-4-3-4 1 1 7" {...s} fill={ink} fillOpacity={0.18} />
-        <circle cx="38" cy="27.5" r="1.2" fill={ink} />
-        {tier >= 2 && <path d="M18 18l16 10" {...s} strokeWidth={1.8} />}
-        {tier >= 3 && <path d="M27 24l4-7 3 6" {...s} strokeWidth={1.8} />}
-        {tier >= 4 && <path d="M24 46h18" {...s} />}
-      </g>
-    );
-  }
-  if (type === 'ARCHER') {
-    return (
-      <g>
-        <path d="M24 14c12 6 12 30 0 36" {...s} />
-        <path d="M24 14v36" {...s} strokeWidth={1.2} />
-        <path d="M20 32h24M40 28l4 4-4 4" {...s} />
-        {tier >= 2 && <path d="M18 28v8" {...s} strokeWidth={1.8} />}
-        {tier >= 3 && <path d="M36 20l6-4M36 44l6 4" {...s} strokeWidth={1.6} />}
-        {tier >= 4 && <circle cx="46" cy="22" r="2.4" fill={ink} stroke="none" />}
-      </g>
-    );
-  }
-  // Infantry
-  return (
-    <g>
-      <path d="M40 12v40" {...s} />
-      <path d="M37 16l3-6 3 6" {...s} fill={ink} />
-      {tier === 3 && <path d="M40 18c5 0 7 3 7 6h-7" {...s} />}
-      <path d="M20 24h14v10c0 6-3 10-7 12-4-2-7-6-7-12z" {...s} fill={ink} fillOpacity={tier >= 2 ? 0.35 : 0.1} />
-      {tier >= 2 && <path d="M27 26v16" {...s} strokeWidth={1.6} />}
-      {tier >= 4 && <path d="M23 20c2-4 6-4 8 0" {...s} />}
-    </g>
-  );
-}
-
 export function UnitIcon({ type, tier, size = 48, title, className }: { type: string; tier: number; size?: number; title?: string; className?: string }) {
-  const metal = TIER_METAL[tier] ?? TIER_METAL[1];
-  const field = TYPE_FIELD[type] ?? '#555';
-  const frame = tierFrame(tier);
-  return (
-    <Svg size={size} viewBox="0 0 64 64" title={title} className={className}>
-      <path d={frame} fill={metal.fill} stroke={metal.edge} strokeWidth="1.6" />
-      <g transform="translate(32 32) scale(0.8) translate(-32 -32)">
-        <path d={frame} fill={field} />
-      </g>
-      <UnitGlyph type={type} tier={tier} />
-      {/* tier pips */}
-      <g transform="translate(32 55)">
-        {Array.from({ length: tier }, (_, i) => (
-          <circle key={i} cx={(i - (tier - 1) / 2) * 5.2} cy={0} r={1.9} fill={metal.fill} stroke={metal.edge} strokeWidth="0.8" />
-        ))}
-      </g>
-    </Svg>
-  );
+  return <SoldierPortrait type={type} tier={tier} size={size} title={title} className={className} />;
 }
 
 /* ---------- City emblem for the inspector ---------- */

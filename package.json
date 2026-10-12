@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:simulator": "vite --mode simulator",
     "build": "tsc -b && vite build",
+    "build:simulator": "tsc -b && vite build --mode simulator",
+    "start:simulator": "vite preview --mode simulator",
     "typecheck": "tsc -b",
     "preview": "vite preview",
     "test": "vitest run"

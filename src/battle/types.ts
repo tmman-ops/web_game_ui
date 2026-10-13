@@ -2,9 +2,9 @@
 // Nothing here talks to the server: the parent CityView adapts real city data
 // into these shapes and renders them with <BattleGrid>.
 
-export const GRID_SIZE = 25;
-/** The city icon sits on the centre cell of the 25×25 battlefield. */
-export const CITY_CENTER: Readonly<GridCell> = Object.freeze({ x: 12, y: 12 });
+export const GRID_SIZE = 20;
+/** On an even grid, use the lower-right of the four central cells. */
+export const CITY_CENTER: Readonly<GridCell> = Object.freeze({ x: 10, y: 10 });
 
 export type TroopType = 'INFANTRY' | 'CAVALRY' | 'ARCHER';
 export const TROOP_TYPES: readonly TroopType[] = ['INFANTRY', 'CAVALRY', 'ARCHER'];

@@ -71,7 +71,11 @@ export function WorldView(props: Props) {
           </span>
           <span className="map-legend__sep" aria-hidden="true" />
           <span className="legend-item legend-item--key">
-            {['village', 'town', 'castle'].map(tier => <img key={tier} src={`/cities/${tier}.webp`} width={24} height={24} style={{ objectFit: 'contain' }} alt="" />)}
+            <svg width="70" height="24" viewBox="0 0 70 24" aria-hidden="true">
+              <circle cx="8" cy="12" r="6" fill={NEUTRAL_COLOR} stroke="#2e261c" />
+              <path d="M35 5 42 19H28Z" fill={NEUTRAL_COLOR} stroke="#2e261c" strokeLinejoin="round" />
+              <rect x="54" y="5" width="14" height="14" fill={NEUTRAL_COLOR} stroke="#2e261c" />
+            </svg>
             {t('world.multiplierKey')} 100 · 150 · 300%
           </span>
           {myCityIds.size > 0 && (
@@ -271,7 +275,7 @@ function CityDetails({
       </div>
 
       <div className="land-action">
-        <button type="button" className="btn btn--block" onClick={onOpenCity}>{t('nav.city')} · 25 × 25</button>
+        <button type="button" className="btn btn--block" onClick={onOpenCity}>{t('nav.city')} · 20 × 20</button>
         {myLand ? (
           <>
             <p className="land-action__own">

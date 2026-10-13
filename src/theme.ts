@@ -2,7 +2,10 @@ import type { Country } from './api';
 
 /** Atlas palette for countries: jade, vermilion, blue, ochre (in that preference order). */
 export const COUNTRY_PALETTE = ['#3f8a68', '#c4553b', '#3e6fa8', '#c8973b'] as const;
-export const NEUTRAL_COLOR = '#b4aa94';
+/** Neutral (unowned) cities are plain grey: no hue, whatever the city's productivity tier. */
+export const NEUTRAL_COLOR = '#a2a2a2';
+/** Darker grey used for neutral outlines (instead of the brass castle ring). */
+export const NEUTRAL_RING = '#7c7c7c';
 
 export const RARITY_COLORS: Record<string, string> = {
   S: '#b23a2e',
@@ -75,4 +78,23 @@ export function hexToNumber(hex: string): number {
 
 export function multiplierPercent(multiplier: number): number {
   return Math.round(multiplier * 100);
+}
+
+/**
+ * Converts RGBA pixel data to greyscale in place (Rec. 601 luma), keeping alpha. Used to
+ * derive neutral-city icons from the painted city sprites so tier art carries no colour.
+ */
+export function desaturateRgba(data: Uint8ClampedArray): Uint8ClampedArray {
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    const l = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+    data[i] = l;
+    data[i + 1] = l;
+    data[i + 2] = l;
+  }
+  return data;
+}
+
+/** True when a colour has no hue (pure grey). */
+export function isGrey(hex: string): boolean {
+  return hue(hex) === null;
 }

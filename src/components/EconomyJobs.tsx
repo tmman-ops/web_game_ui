@@ -56,6 +56,18 @@ export function trainingQueue(jobs: Job[], landId: string, type: string): Job[] 
     .sort((a, b) => (parseMs(a.finishesAt) ?? 0) - (parseMs(b.finishesAt) ?? 0));
 }
 
+/** The research job for one soldier type and tier on a land, if queued. */
+export function inventJobFor(jobs: Job[], landId: string, type: string, tier: number): Job | undefined {
+  return jobs.find((j) => j.kind === 'INVENT' && j.landId === landId && j.type === type && j.tier === tier);
+}
+
+/** Research jobs on a land, soonest first. */
+export function inventJobs(jobs: Job[], landId: string): Job[] {
+  return jobs
+    .filter((j) => j.kind === 'INVENT' && j.landId === landId)
+    .sort((a, b) => (parseMs(a.finishesAt) ?? 0) - (parseMs(b.finishesAt) ?? 0));
+}
+
 /** Jobs that concern a land: its own work plus supplies leaving or arriving. */
 export function jobsForLand(jobs: Job[], landId: string): Job[] {
   return jobs
@@ -113,10 +125,6 @@ export function estimatedBuildSeconds(rules: Pick<CatalogRules, 'buildingSeconds
   return targetLevel * rules.buildingSecondsPerLevel;
 }
 
-/** Estimate shown before queueing a training batch. */
-export function estimatedTrainSeconds(rules: Pick<CatalogRules, 'trainingSecondsPerSoldier'>, count: number): number {
-  return count * rules.trainingSecondsPerSoldier;
-}
 
 /** Calls `onDue` once for each job whose countdown reaches zero (e.g. to refresh /api/me). */
 export function useDueNotifier(jobs: Job[], nowMs: number, onDue: (() => void) | undefined): void {
@@ -205,6 +213,10 @@ export function LandJobs({ me, landId, cities, now, onDue }: { me: Me; landId: s
             } else if (job.kind === 'TRAIN') {
               icon = <UnitIcon type={job.type ?? ''} tier={job.tier ?? 1} size={34} />;
               title = t('jobs.train', { count: num(job.count ?? 0), unit: td(`unit.${job.type}.${job.tier}`) });
+            } else if (job.kind === 'INVENT') {
+              icon = <BuildingThumb type="TECHNOLOGY" level={1} size={40} />;
+              title = t('jobs.invent', { unit: td(`unit.${job.type}.${job.tier}`), tier: job.tier ?? '?' });
+              detail = t('jobs.inventDetail', { unit: td(`unit.${job.type}`) });
             } else {
               const outgoing = job.landId === landId;
               title = outgoing

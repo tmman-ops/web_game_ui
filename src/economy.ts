@@ -1,6 +1,6 @@
 // Pure helpers that mirror the published cost rules from the API contract so the UI
 // can explain prices and disable unaffordable actions. The server still decides.
-import type { Catalog, CatalogBuilding, CatalogUnit, Cost, Land, Me, ResourceKey } from './api';
+import type { Catalog, CatalogBuilding, CatalogInventionTier, CatalogRules, CatalogUnit, Cost, Land, Me, ResourceKey } from './api';
 import { RESOURCE_KEYS } from './api';
 
 export const ZERO_COST: Cost = { money: 0, wood: 0, iron: 0, food: 0 };
@@ -57,9 +57,71 @@ export function highestLevel(land: Land, type: string): number {
   return land.buildings.reduce((max, b) => (b.type === type && b.level > max ? b.level : max), 0);
 }
 
-/** A tier can be trained when the unit's building on this land is at least that level. */
-export function canTrainTier(land: Land, unit: CatalogUnit): boolean {
-  return highestLevel(land, unit.building) >= unit.tier;
+/** Building type that researches soldier tiers. */
+export const TECHNOLOGY = 'TECHNOLOGY';
+/** First tier that also needs a maximum-level barracks. */
+export const ELITE_TIER = 3;
+/** Published defaults, used only when an older catalogue omits the newer rule fields. */
+export const DEFAULT_MILITARY_MAX_LEVEL = 10;
+export const DEFAULT_TRAINING_TIME_FACTORS = [1, 2, 2, 4];
+
+type TrainingRules = Pick<CatalogRules, 'trainingSecondsPerSoldier' | 'militaryMaxLevel' | 'trainingTimeFactorByTier'>;
+
+export function militaryMaxLevel(rules: Pick<CatalogRules, 'militaryMaxLevel'> | null | undefined): number {
+  return rules?.militaryMaxLevel ?? DEFAULT_MILITARY_MAX_LEVEL;
+}
+
+export function trainingTimeFactor(rules: Pick<CatalogRules, 'trainingTimeFactorByTier'> | null | undefined, tier: number): number {
+  return (rules?.trainingTimeFactorByTier ?? DEFAULT_TRAINING_TIME_FACTORS)[tier - 1] ?? 1;
+}
+
+/** Invention key used by `Land.invented`. */
+export function inventionKey(type: string, tier: number): string {
+  return `${type}:${tier}`;
+}
+
+/** Tier 1 is always known; higher tiers must be researched on this land. */
+export function isInvented(land: Land, type: string, tier: number): boolean {
+  return tier <= 1 || (land.invented ?? []).includes(inventionKey(type, tier));
+}
+
+export type TrainingBlock = 'BARRACKS_REQUIRED' | 'INVENTION_REQUIRED' | 'BARRACKS_MAX_LEVEL_REQUIRED';
+
+/**
+ * Why a tier cannot be trained on a land, in the order the server checks (null when trainable):
+ * a matching barracks must exist, tiers 3+ need it at the military maximum level, and tiers 2+
+ * must be researched on this land. Barracks level otherwise only changes training speed.
+ */
+export function trainingBlock(land: Land, unit: CatalogUnit, rules: Pick<CatalogRules, 'militaryMaxLevel'> | null | undefined): TrainingBlock | null {
+  const barracks = highestLevel(land, unit.building);
+  if (barracks <= 0) return 'BARRACKS_REQUIRED';
+  if (unit.tier >= ELITE_TIER && barracks < militaryMaxLevel(rules)) return 'BARRACKS_MAX_LEVEL_REQUIRED';
+  if (!isInvented(land, unit.type, unit.tier)) return 'INVENTION_REQUIRED';
+  return null;
+}
+
+export function canTrainTier(land: Land, unit: CatalogUnit, rules: Pick<CatalogRules, 'militaryMaxLevel'> | null | undefined): boolean {
+  return trainingBlock(land, unit, rules) === null;
+}
+
+/**
+ * Training duration: ceil(count × trainingSecondsPerSoldier × tier factor / barracks level).
+ * Returns null without a barracks. The server's finishesAt stays authoritative.
+ */
+export function trainingSeconds(rules: TrainingRules, tier: number, count: number, barracksLevel: number): number | null {
+  if (barracksLevel <= 0) return null;
+  return Math.ceil((count * rules.trainingSecondsPerSoldier * trainingTimeFactor(rules, tier)) / barracksLevel - 1e-9);
+}
+
+/** Catalogue research entry for a tier (index tier-1), or null when unpublished. */
+export function inventionTier(catalog: Pick<Catalog, 'invention'>, tier: number): CatalogInventionTier | null {
+  return catalog.invention?.tiers?.[tier - 1] ?? null;
+}
+
+/** Research duration: ceil(invention seconds / TECHNOLOGY level); null without a technology building. */
+export function inventionSeconds(def: Pick<CatalogInventionTier, 'seconds'>, technologyLevel: number): number | null {
+  if (technologyLevel <= 0) return null;
+  return Math.ceil(def.seconds / technologyLevel - 1e-9);
 }
 
 /** Hourly output of a production building: base × level × city multiplier. */

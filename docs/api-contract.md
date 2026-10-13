@@ -25,9 +25,9 @@ interface World {
 }
 ```
 
-Map coordinates fit a 1600×1000 logical canvas. Multipliers are 1, 1.5, 3. Start with exactly 200 seeded cities, four countries with four starting cities each, and 100/80/20 cities by multiplier. Starting cities are multiplier 1; high-value cities are in the interior. The route graph must be connected. Seed once into PostgreSQL; never regenerate on restart.
+Map coordinates fit a 1600×1000 logical canvas. Multipliers are 1, 1.5, 3. New worlds have exactly 100 seeded cities, four countries with four starting cities each, and 50/40/10 cities by multiplier. Starting cities are multiplier 1; high-value cities are in the interior. The route graph must be connected. Seed once into PostgreSQL; never regenerate on restart. Existing 200-city databases are preserved; changing them requires a separately approved reset or migration.
 
-The UI renders village/town/castle icons at these tiers. It also accepts an optional `city.battleActive: boolean` to render roof fire and a battle label; **the current server does not send this field or start live wars**. Missing/false means no fire. This is presentation support for the future battle service, not an implemented server battle endpoint.
+The UI renders village/town/castle icons at these tiers. Owned cities keep their country-colour ownership plate and painted icon; neutral cities (`countryId: null`) are drawn entirely in grey (plate, castle ring and a desaturated copy of the painted sprite), so productivity tier never adds colour to an unowned city. It also accepts an optional `city.battleActive: boolean` to render roof fire and a battle label; **the current server does not send this field or start live wars**. Missing/false means no fire. This is presentation support for the future battle service, not an implemented server battle endpoint.
 
 `GET /api/catalog` returns:
 
@@ -36,16 +36,19 @@ interface Cost { money: number; wood: number; iron: number; food: number }
 interface Catalog {
   buildings: { type: string; resource: string | null; baseProductionPerHour: number; cost: Cost; maxLevel: number }[];
   units: { type: string; tier: number; cost: Cost; building: string; movement: number; range: number }[];
+  invention: { tiers: { cost: Cost; seconds: number }[] }; // 4 entries, index tier-1; tier 1 is implicit
   recruitCost: number; recruitCooldownSeconds: number;
   landCost: number; maxLands: number; maxLeaders: number; baseCapacity: number; warehouseCapacityPerLevel: number;
   rules: { productionMultiplier: number; resourceMaxLevel: number; otherMaxLevel: number;
+    militaryMaxLevel: number; // 10; barracks maximum level, required for tiers 3+
     buildingSecondsPerLevel: number; trainingSecondsPerSoldier: number;
+    trainingTimeFactorByTier: number[]; // [1, 2, 2, 4], index tier-1
     transferSecondsPerRoute: number; transferMoneyPerResource: number;
     travelSecondsPerRoute: Record<string, number> };
 }
 ```
 
-Building types: `LUMBERYARD`, `IRON_MINE`, `FARM`, `MARKET`, `WAREHOUSE`, `INFANTRY_BARRACKS`, `CAVALRY_BARRACKS`, `ARCHERY_RANGE`. Resources: `wood`, `iron`, `food`, `money`. Unit types: `INFANTRY`, `CAVALRY`, `ARCHER`; tiers 1–4. Building upgrade cost is base cost multiplied by the destination level. Production is catalogue base rate × building level × city multiplier: the catalogue base rate **already includes** the global production multiplier (default 2). Resource buildings, including MARKET, default to level 10 maximum; others to level 4. Warehouse capacity is base capacity plus capacity-per-level summed over all warehouses. No money cap.
+Building types: `LUMBERYARD`, `IRON_MINE`, `FARM`, `MARKET`, `WAREHOUSE`, `INFANTRY_BARRACKS`, `CAVALRY_BARRACKS`, `ARCHERY_RANGE`, `TECHNOLOGY`. Resources: `wood`, `iron`, `food`, `money`. Unit types: `INFANTRY`, `CAVALRY`, `ARCHER`; tiers 1–4. Building upgrade cost is base cost multiplied by the destination level. Production is catalogue base rate × building level × city multiplier: the catalogue base rate **already includes** the global production multiplier (default 2). Resource buildings, including MARKET, default to level 10 maximum; barracks (`INFANTRY_BARRACKS`, `CAVALRY_BARRACKS`, `ARCHERY_RANGE`) to `rules.militaryMaxLevel` (10); others, including TECHNOLOGY, to level 4. Unit costs come only from the catalogue (current defaults: tiers 2 and 3 cost 2× and tier 4 costs 4× the earlier values). Warehouse capacity is base capacity plus capacity-per-level summed over all warehouses. No money cap.
 
 ## Private state
 
@@ -59,17 +62,18 @@ interface Me {
     production: { wood: number; iron: number; food: number; money: number };
     buildings: { slot: number; type: string; level: number }[];
     soldiers: { type: string; tier: number; count: number }[];
+    invented: string[]; // researched tiers on this land as "TYPE:tier", e.g. "ARCHER:3"; tier 1 is implicit
   }[];
   leaders: { id: string; name: string; nameZh: string; rarity: string; level: number; attack: number; speed: number; leadership: number; attackGrowth: number; speedGrowth: number; leadershipGrowth: number }[];
   recruitAvailableAt: string | null;
-  jobs: { id: string; kind: 'BUILD' | 'TRAIN' | 'TRANSFER'; landId: string; targetLandId: string | null;
+  jobs: { id: string; kind: 'BUILD' | 'TRAIN' | 'TRANSFER' | 'INVENT'; landId: string; targetLandId: string | null;
     type: string | null; slot: number | null; targetLevel: number | null; tier: number | null; count: number | null;
     wood: number; iron: number; food: number; moneyCost: number;
     startedAt: string; finishesAt: string; status: 'PENDING' | 'WAITING_STORAGE' }[];
 }
 ```
 
-Rates are per hour. Slots are row-major 0–15. Production is settled server-side before returning private state or spending, including elapsed offline time. Never include any other player's state in this response. Daily money uses UTC days; grant each eligible day once. Persist balances, leaders, buildings, soldiers, sessions, and cooldowns. Static map data never includes private balances or rates.
+Rates are per hour. Each land has 20 plots, slots row-major 0–19 on a 4-column × 5-row board (slot = row × 4 + column; existing slots 0–15 keep their positions and 16–19 form the fifth row). INVENT jobs use `type` and `tier`. Production is settled server-side before returning private state or spending, including elapsed offline time. Never include any other player's state in this response. Daily money uses UTC days; grant each eligible day once. Persist balances, leaders, buildings, soldiers, sessions, and cooldowns. Static map data never includes private balances or rates.
 
 ## Commands
 
@@ -79,7 +83,8 @@ All successful economy commands return the updated `Me` response. Serialize conc
 - `POST /api/lands/{landId}/build` `{slot,type}`: charge upfront and schedule construction/upgrade. Different plots run concurrently; the same plot rejects another job until completion. Duration = destination level × buildingSecondsPerLevel. Old production continues during upgrades. Reject occupied different types, invalid slots, insufficient balances, foreign land, and max-level upgrades.
 - `POST /api/lands/{landId}/transfer` `{targetLandId,wood,iron,food}`: charge source cargo and ceil(total quantity × transferMoneyPerResource) upfront. Duration = shortest route hops × transferSecondsPerRoute. Quantities must be nonnegative integers with at least one positive amount. Reject insufficient funds/resources or foreign lands. Full destination storage holds arrived cargo intact in WAITING_STORAGE until space is available. Money stays player-wide.
 - `POST /api/leaders/recruit` `{cityId}`: friendly city with an owned land, global per-player cooldown, maximum 20 leaders, deduct money. Rarity S–E, varied starting stats and growth. No pay-to-reroll or dismissal in this milestone.
-- `POST /api/lands/{landId}/train` `{type,tier,count}`: timed training, count 1–1000. Require completed corresponding barracks at least the requested tier and charge per-soldier costs upfront. Duration = count × trainingSecondsPerSoldier. Training jobs serialize per land and troop type; other types/lands may train concurrently. Completed soldiers enter that land's reserves.
+- `POST /api/lands/{landId}/train` `{type,tier,count}`: timed training, count 1–1000. Requires a completed corresponding barracks on the land (`BARRACKS_REQUIRED`); tiers 3+ require that barracks at `rules.militaryMaxLevel` (`BARRACKS_MAX_LEVEL_REQUIRED`); tiers 2+ must be in the land's `invented` list (`INVENTION_REQUIRED`). Barracks level otherwise only sets speed. Charge per-soldier costs upfront. Duration = ceil(count × trainingSecondsPerSoldier × trainingTimeFactorByTier[tier-1] / highest matching barracks level). Training jobs serialize per land and troop type; other types/lands may train concurrently. Completed soldiers enter that land's reserves.
+- `POST /api/lands/{landId}/invent` `{type,tier}` → `Me`: research one soldier tier (2–4) on an owned land with a TECHNOLOGY building (`TECHNOLOGY_REQUIRED`). Charge `invention.tiers[tier-1].cost` upfront (money player-wide, wood/iron/food from the land) and queue an `INVENT` job lasting ceil(`invention.tiers[tier-1].seconds` / highest TECHNOLOGY level). Any tier 2–4 may be researched in any order. Reject already researched tiers (`ALREADY_INVENTED`), duplicate in-progress research (`INVENTION_IN_PROGRESS`), invalid types/tiers, insufficient balances, and foreign lands. Research is per land; on completion the server adds `TYPE:tier` to that land's `invented`.
 
 Jobs keep their booked costs and deadlines after admin changes. Completion is transactional and exactly once; settlement splits elapsed production at job deadlines. There is a 200-active-job safety limit per player.
 
@@ -88,15 +93,15 @@ Jobs keep their booked costs and deadlines after admin changes. Completion is tr
 - `GET /api/admin/balance` → `{revision,balance}`. Admin only.
 - `POST /api/admin/balance` `{revision,balance}` → updated snapshot. Admin and CSRF required; stale revision returns 409. Validate the complete numeric configuration before applying. Settle all existing players at old production rates, then publish and audit atomically. New rates apply from publication forward; existing jobs/marches keep their booked deadlines.
 
-Default timings: build 60 seconds × destination level; train 2 seconds per soldier; transfer 60 seconds per route and 0.1 money per resource (rounded up); friendly march infantry/archer 120 and cavalry 60 seconds per route. These are editable prototype defaults.
+Default timings: build 60 seconds × destination level; train 2 seconds per soldier × tier factor [1, 2, 2, 4] ÷ barracks level; research 300/900/2400 seconds for tiers 2/3/4 ÷ technology level; transfer 60 seconds per route and 0.1 money per resource (rounded up); friendly march infantry/archer 120 and cavalry 60 seconds per route. These are editable prototype defaults.
 
-The Admin page covers persisted economy/leader/travel balance numbers, not structural rules such as 25×25 size or the future live battle engine. Mock combat damage/HP/food/round limits are separate controls in the sandbox and are not server-wide configuration.
+The Admin page covers persisted economy/leader/travel balance numbers, not structural rules such as 20×20 size or the future live battle engine. Mock combat damage/HP/food/round limits are separate controls in the sandbox and are not server-wide configuration.
 
 ## City deployments
 
-- `GET /api/cities/{cityId}/battlefield` → `{cityId,size:25,mode:'PEACE',gates,armies}`. Authenticated players may see every city. Gates identify connected cities and perimeter cells. Neutral cities persist ten formations, split 6 NORMAL / 3 ELITE / 1 COMMAND, retaining the city's existing total soldiers.
+- `GET /api/cities/{cityId}/battlefield` → `{cityId,size:20,mode:'PEACE',gates,armies}`. Authenticated players may see every city. Gates identify connected cities and perimeter cells. Neutral cities persist ten formations, split 6 NORMAL / 3 ELITE / 1 COMMAND, retaining the city's existing total soldiers.
 - `GET /api/armies` → own formations, including in-transit armies.
-- `POST /api/armies` `{landId,leaderId,type,slots:[{tier,count}],food,x,y}` → own formations. Reserve one leader, deduct soldiers/food from owned land, enforce capacity leadership × 20. One type, up to five ordered slots; coordinates 0–24.
+- `POST /api/armies` `{landId,leaderId,type,slots:[{tier,count}],food,x,y}` → own formations. Reserve one leader, deduct soldiers/food from owned land, enforce capacity leadership × 20. One type, up to five ordered slots; coordinates 0–19.
 - `POST /api/armies/{id}/position` `{x,y}` → own formations. Own idle army in a friendly city only. Persist movement deadline at 2 cells/second, Manhattan movement, friendly overlap allowed.
 - `POST /api/armies/{id}/march` `{cityId}` → own formations. Directly connected friendly cities only, arrival at the connecting gate. Uses configured troop-type travel time; no leader-speed effect.
 - `POST /api/armies/{id}/disband` `{landId}` → own formations. Must have arrived; owned land in same city, with room for carried food. Return soldiers and food, free leader.

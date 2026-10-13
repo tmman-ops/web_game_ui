@@ -173,7 +173,7 @@ export function App() {
         ) : view === 'leaders' ? (
           <LeadersView me={me} catalog={catalog} cities={cities} act={game.act} busy={game.busy} />
         ) : (
-          <BarracksView me={me} catalog={catalog} cities={cities} land={land} onJobDue={game.refreshNow} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
+          <BarracksView me={me} catalog={catalog} cities={cities} land={land} onJobDue={game.refreshNow} onOpenLands={() => setView('lands')} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
         )}
         {authenticated && !catalog && game.catalogError && view !== 'world' ? (
           <div className="page">

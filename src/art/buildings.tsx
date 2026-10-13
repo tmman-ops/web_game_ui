@@ -323,6 +323,47 @@ function ArcheryRange({ level }: { level: number }) {
   );
 }
 
+/** Technology academy: a study hall with an observatory tower and armillary sphere. */
+function Technology({ level }: { level: number }) {
+  const towerH = level >= 3 ? 30 : 26;
+  const sphere = P(15, -17, towerH + 14);
+  return (
+    <g>
+      <Poly points={[P(-30, -30), P(28, -30), P(28, 28), P(-30, 28)]} fill="#d3c6a4" stroke="#9c855f" />
+      {/* stone path */}
+      <Poly points={[P(-14, 4), P(-6, 4), P(-6, 28), P(-14, 28)]} fill="#e9dfc4" stroke="#b5a27c" sw={0.6} />
+      {/* study hall */}
+      <Box u={-28} v={-18} du={30} dv={22} h={14} color="#e6dcc4" />
+      <GableU u={-28} v={-18} du={30} dv={22} h={14} rise={10} color="#3e5a8a" o={3} />
+      {[-22, -12].map((u) => {
+        const [x, y] = P(u, 4);
+        return <rect key={u} x={x - 2.4} y={y - 10} width={4.8} height={6} fill="#f2d68e" stroke={INK} strokeWidth={0.6} />;
+      })}
+      <Poly points={[P(-6, 4, 0), P(-1, 4, 0), P(-1, 4, 8), P(-6, 4, 8)]} fill="#5a4630" />
+      {/* observatory tower */}
+      <Box u={8} v={-24} du={14} dv={14} h={towerH} color="#d9cdb0" />
+      <Box u={7} v={-25} du={16} dv={16} h={3} z={towerH} color="#3e5a8a" />
+      {/* armillary sphere */}
+      <Line a={P(15, -17, towerH + 3)} b={P(15, -17, towerH + 8)} color="#7a5418" w={1.6} />
+      <ellipse cx={sphere[0]} cy={sphere[1]} rx={6.5} ry={6.5} fill="none" stroke="#c8973b" strokeWidth={1.6} />
+      <ellipse cx={sphere[0]} cy={sphere[1]} rx={6.5} ry={2.4} fill="none" stroke="#c8973b" strokeWidth={1.3} />
+      <ellipse cx={sphere[0]} cy={sphere[1]} rx={2.4} ry={6.5} fill="none" stroke="#a87a22" strokeWidth={1.1} transform={`rotate(-30 ${sphere[0]} ${sphere[1]})`} />
+      <circle cx={sphere[0]} cy={sphere[1]} r={1.8} fill="#3e5a8a" />
+      {/* scroll rack */}
+      {level >= 2 && (
+        <g>
+          <Box u={10} v={6} du={14} dv={6} h={9} color="#8a5a32" />
+          {[12, 16, 20].map((u) => {
+            const [x, y] = P(u, 12, 6);
+            return <circle key={u} cx={x} cy={y} r={1.9} fill="#f3e6c8" stroke="#7a5418" strokeWidth={0.6} />;
+          })}
+        </g>
+      )}
+      {level >= 3 && <Pennant u={-28} v={-18} z={14} color="#3e5a8a" />}
+    </g>
+  );
+}
+
 export function BuildingArt({ type, level }: { type: string; level: number }) {
   switch (type) {
     case 'LUMBERYARD':
@@ -341,6 +382,8 @@ export function BuildingArt({ type, level }: { type: string; level: number }) {
       return <CavalryBarracks level={level} />;
     case 'ARCHERY_RANGE':
       return <ArcheryRange level={level} />;
+    case 'TECHNOLOGY':
+      return <Technology level={level} />;
     default:
       return (
         <g>

@@ -8,12 +8,12 @@ Status: working design checklist as of 2026-10-10. Nothing marked TBD or propose
 | --- | --- |
 | Resources | Wood, iron, food, money; no bricks |
 | Season duration | Maximum 30 days |
-| Example world | 200 cities, 4 countries, 4 initial cities per country; reference scenario |
+| New world | 100 cities, 4 countries, 4 initial cities per country |
 | Season population target | Approximately 1,000 players, potentially 99% AI |
 | City productivity distribution | 50% at 100%; 40% at 150%; 10% at 300% |
 | Initial city productivity | 100% |
 | Land ownership cap | 15 per player |
-| Land dimensions | 4×4, one building per cell |
+| Land dimensions | 4 columns × 5 rows (20 plots), one building per cell |
 | Recruited leader cap | 20 per player |
 | Leader rarity tiers | S, A, B, C, D, E |
 | Army formation | 5 slots, one type per army, one tier per slot |
@@ -24,7 +24,7 @@ Status: working design checklist as of 2026-10-10. Nothing marked TBD or propose
 | Cavalry movement/range | 6/1 cells |
 | Archer movement/range | 3/2 cells |
 | Counter bonus | +50% damage |
-| Battle grid | 25×25 |
+| Battle grid | 20×20 |
 | Battle round cap | 100; surviving defenders win at the limit |
 | Typical battle expectation | Around 15 rounds, not a guaranteed duration |
 | Attack animation | Approximately 2 seconds per occupied slot |
@@ -119,7 +119,7 @@ Immediate publication does not mean rewriting past earnings, completed attacks, 
 Implementation has been authorized. The first economy alpha covers the playable foundation plus recruitment and reserve training; see the [alpha API contract](api-contract.md) for reversible prototype defaults. The stages below retain the full final scope; unimplemented rules still need resolution before their milestone.
 
 1. **Settle rules and contracts:** resolve combat, inventory, timing, and recovery ambiguities; choose initial balance values and API contracts.
-2. **Playable foundation:** authentication, bilingual UI, connected world map, city inspection, 4×4 land, storage, and offline production.
+2. **Playable foundation:** authentication, bilingual UI, connected world map, city inspection, 4×5 land, storage, and offline production.
 3. **Recruitment and armies:** leader recruitment/growth, four soldier tiers, barracks, five-slot formations, food loading, and travel.
 4. **Authoritative battles:** simulation, paced live spectators, reinforcements, capture, return journeys, and recovery.
 5. **Coordination and seasons:** groups, mandatory timed orders, AI population, progression, extinction, and season results.

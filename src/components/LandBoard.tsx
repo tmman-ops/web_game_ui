@@ -5,12 +5,29 @@ import { BuildingArt, P, pointsToString } from '../art/buildings';
 
 const TILE = 75; // ground units per plot
 const HALF = TILE / 2;
-const SLAB = 2 * TILE + 22;
+/** Plots are row-major: slot = row × COLS + column (4 columns × 5 rows = slots 0–19). */
+export const COLS = 4;
+export const ROWS = 5;
+export const PLOT_COUNT = COLS * ROWS;
+const MARGIN = 22;
+/** Half-extent of the ground slab along the column (u) and row (v) axes. */
+const SLAB_U = (COLS / 2) * TILE + MARGIN;
+const SLAB_V = (ROWS / 2) * TILE + MARGIN;
 
-function tileCenter(slot: number) {
-  const r = Math.floor(slot / 4);
-  const c = slot % 4;
-  return { r, c, u: (c - 1.5) * TILE, v: (r - 1.5) * TILE };
+export function tileCenter(slot: number) {
+  const r = Math.floor(slot / COLS);
+  const c = slot % COLS;
+  return { r, c, u: (c - (COLS - 1) / 2) * TILE, v: (r - (ROWS - 1) / 2) * TILE };
+}
+
+/** Plot reached from `slot` by an arrow key, or null at the board edge. */
+export function neighbourSlot(slot: number, key: string): number | null {
+  const { r, c } = tileCenter(slot);
+  if (key === 'ArrowUp') return r > 0 ? slot - COLS : null;
+  if (key === 'ArrowDown') return r < ROWS - 1 ? slot + COLS : null;
+  if (key === 'ArrowLeft') return c > 0 ? slot - 1 : null;
+  if (key === 'ArrowRight') return c < COLS - 1 ? slot + 1 : null;
+  return null;
 }
 
 const BADGE_COLORS: Record<string, string> = {
@@ -22,12 +39,13 @@ const BADGE_COLORS: Record<string, string> = {
   INFANTRY_BARRACKS: '#8c4a32',
   CAVALRY_BARRACKS: '#34506e',
   ARCHERY_RANGE: '#56662c',
+  TECHNOLOGY: '#3e5a8a',
 };
 
-// Deterministic decorative trees around the slab edge.
+// Deterministic decorative trees along the two back edges of the slab.
 const EDGE_TREES: [number, number, number][] = [
-  [-165, -120, 0.9], [-162, -40, 0.75], [-166, 60, 0.85], [-160, 140, 0.7],
-  [-120, -166, 0.8], [-20, -163, 0.7], [90, -166, 0.9], [150, -160, 0.75],
+  [-SLAB_U + 7, -160, 0.9], [-SLAB_U + 10, -75, 0.75], [-SLAB_U + 6, 10, 0.85], [-SLAB_U + 12, 95, 0.7], [-SLAB_U + 8, 175, 0.8],
+  [-120, -SLAB_V + 7, 0.8], [-20, -SLAB_V + 10, 0.7], [90, -SLAB_V + 6, 0.9], [150, -SLAB_V + 12, 0.75],
 ];
 
 function Tree({ u, v, s }: { u: number; v: number; s: number }) {
@@ -56,24 +74,19 @@ export function LandBoard({ land, cityLabel, selectedSlot, onSelect, pending }: 
   const refs = useRef<(SVGGElement | null)[]>([]);
   const bySlot = new Map(land.buildings.map((b) => [b.slot, b]));
   // Back-to-front draw order so taller art overlaps correctly.
-  const order = Array.from({ length: 16 }, (_, i) => i).sort((a, b) => {
+  const order = Array.from({ length: PLOT_COUNT }, (_, i) => i).sort((a, b) => {
     const A = tileCenter(a);
     const B = tileCenter(b);
     return A.r + A.c - (B.r + B.c) || A.c - B.c;
   });
 
   const onKey = (slot: number) => (e: KeyboardEvent<SVGGElement>) => {
-    const { r, c } = tileCenter(slot);
-    let next: number | null = null;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onSelect(slot);
       return;
     }
-    if (e.key === 'ArrowUp' && r > 0) next = slot - 4;
-    if (e.key === 'ArrowDown' && r < 3) next = slot + 4;
-    if (e.key === 'ArrowLeft' && c > 0) next = slot - 1;
-    if (e.key === 'ArrowRight' && c < 3) next = slot + 1;
+    const next = neighbourSlot(slot, e.key);
     if (next !== null) {
       e.preventDefault();
       onSelect(next);
@@ -81,21 +94,21 @@ export function LandBoard({ land, cityLabel, selectedSlot, onSelect, pending }: 
     }
   };
 
-  const slab = [P(-SLAB, -SLAB), P(SLAB, -SLAB), P(SLAB, SLAB), P(-SLAB, SLAB)];
+  const slab = [P(-SLAB_U, -SLAB_V), P(SLAB_U, -SLAB_V), P(SLAB_U, SLAB_V), P(-SLAB_U, SLAB_V)];
   const depth = 18;
 
   return (
-    <svg className="land-board" viewBox="-360 -250 720 470" role="group" aria-label={t('lands.boardLabel', { city: cityLabel })}>
+    <svg className="land-board" viewBox="-400 -228 800 448" role="group" aria-label={t('lands.boardLabel', { city: cityLabel })}>
       <defs>
         <radialGradient id="land-glow" cx="50%" cy="45%" r="60%">
           <stop offset="0%" stopColor="#a7c47c" />
           <stop offset="100%" stopColor="#7fa35a" />
         </radialGradient>
       </defs>
-      <ellipse cx={0} cy={depth + 40} rx={300} ry={50} fill="#3a2e22" opacity={0.07} />
+      <ellipse cx={0} cy={depth + 40} rx={340} ry={56} fill="#3a2e22" opacity={0.07} />
       {/* earthen slab sides */}
-      <polygon points={pointsToString([P(-SLAB, SLAB), P(SLAB, SLAB), P(SLAB, SLAB, -depth), P(-SLAB, SLAB, -depth)])} fill="#8a6a44" stroke="#5a4630" strokeWidth={1} />
-      <polygon points={pointsToString([P(SLAB, -SLAB), P(SLAB, SLAB), P(SLAB, SLAB, -depth), P(SLAB, -SLAB, -depth)])} fill="#a07d52" stroke="#5a4630" strokeWidth={1} />
+      <polygon points={pointsToString([P(-SLAB_U, SLAB_V), P(SLAB_U, SLAB_V), P(SLAB_U, SLAB_V, -depth), P(-SLAB_U, SLAB_V, -depth)])} fill="#8a6a44" stroke="#5a4630" strokeWidth={1} />
+      <polygon points={pointsToString([P(SLAB_U, -SLAB_V), P(SLAB_U, SLAB_V), P(SLAB_U, SLAB_V, -depth), P(SLAB_U, -SLAB_V, -depth)])} fill="#a07d52" stroke="#5a4630" strokeWidth={1} />
       <polygon points={pointsToString(slab)} fill="url(#land-glow)" stroke="#5f7e43" strokeWidth={1.4} />
       {EDGE_TREES.map(([u, v, s]) => (
         <Tree key={`${u},${v}`} u={u} v={v} s={s} />

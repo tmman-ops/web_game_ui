@@ -6,10 +6,10 @@ const LAST = GRID_SIZE - 1;
 
 /** Placeholder perimeter route gates; the real CityView passes gates derived from connected cities. */
 export const DEFAULT_GATES: readonly Gate[] = [
-  { id: 'north', x: 12, y: 0, label: 'North gate', labelZh: '北關' },
-  { id: 'east', x: LAST, y: 12, label: 'East gate', labelZh: '東關' },
-  { id: 'south', x: 12, y: LAST, label: 'South gate', labelZh: '南關' },
-  { id: 'west', x: 0, y: 12, label: 'West gate', labelZh: '西關' },
+  { id: 'north', x: CITY_CENTER.x, y: 0, label: 'North gate', labelZh: '北關' },
+  { id: 'east', x: LAST, y: CITY_CENTER.y, label: 'East gate', labelZh: '東關' },
+  { id: 'south', x: CITY_CENTER.x, y: LAST, label: 'South gate', labelZh: '南關' },
+  { id: 'west', x: 0, y: CITY_CENTER.y, label: 'West gate', labelZh: '西關' },
   { id: 'northwest', x: 1, y: 1, label: 'Northwest road', labelZh: '西北路' },
   { id: 'southeast', x: LAST - 1, y: LAST - 1, label: 'Southeast road', labelZh: '東南路' },
 ];
@@ -66,7 +66,7 @@ export function demoScenario(countries: readonly CountryLike[]): Army[] {
         color: att.color,
         type: 'CAVALRY',
         x: 0,
-        y: 12,
+        y: CITY_CENTER.y,
         attack: 55,
         speed: 60,
         leadership: 50,
@@ -83,7 +83,7 @@ export function demoScenario(countries: readonly CountryLike[]): Army[] {
         countryId: att.id,
         color: att.color,
         type: 'ARCHER',
-        x: 12,
+        x: CITY_CENTER.x,
         y: 0,
         attack: 50,
         speed: 52,
@@ -101,7 +101,7 @@ export function demoScenario(countries: readonly CountryLike[]): Army[] {
         countryId: att.id,
         color: att.color,
         type: 'INFANTRY',
-        x: 12,
+        x: CITY_CENTER.x,
         y: 0,
         attack: 50,
         speed: 50,
@@ -120,7 +120,7 @@ export function demoScenario(countries: readonly CountryLike[]): Army[] {
 
 /** Repeatable sandbox fixtures, not live city balance: 6 normal / 3 elite / 1 command. */
 export function neutralScenario(percent: 100 | 150 | 400): Army[] {
-  const positions = [[7, 5], [16, 4], [20, 10], [5, 16], [15, 20], [20, 18], [9, 11], [16, 14], [11, 18], [12, 10]];
+  const positions = [[6, 4], [14, 3], [18, 8], [4, 14], [13, 18], [18, 16], [8, 9], [14, 12], [9, 16], [10, 8]];
   return positions.map(([x, y], i) => {
     const weight = i < 6 ? 1 : i < 9 ? 2 : 3;
     const count = percent * weight;
@@ -137,7 +137,7 @@ export function neutralScenario(percent: 100 | 150 | 400): Army[] {
 export function quickAttacker(country: CountryLike, type: TroopType, id: string, ownerId: string): Army {
   return {
     id, name: `${type} ${id}`, ownerId, countryId: country.id, color: country.color, type,
-    x: 0, y: 12, attack: 60, speed: 60, leadership: 50, food: 20000,
+    x: 0, y: CITY_CENTER.y, attack: 60, speed: 60, leadership: 50, food: 20000,
     slots: Array.from({ length: 5 }, () => ({ tier: 2, count: 200 })),
   };
 }

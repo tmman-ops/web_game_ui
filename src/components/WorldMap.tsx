@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { AlphaFilter, Application, Assets, Container, Graphics, Rectangle, Sprite, Text, type Texture } from 'pixi.js';
+import { AlphaFilter, Application, Container, Graphics, Rectangle, Text } from 'pixi.js';
 import type { City, World } from '../api';
 import { useI18n } from '../i18n';
 import { hexToNumber, multiplierPercent, NEUTRAL_COLOR } from '../theme';
@@ -22,16 +22,8 @@ interface Props {
 }
 
 type CityTier = 'village' | 'town' | 'castle';
-type CityTextures = Record<CityTier, Texture>;
-
-/** Painted icon cut-outs in public/cities, one per productivity tier. */
-const CITY_ICON_URL: Record<CityTier, string> = {
-  village: '/cities/village.webp',
-  town: '/cities/town.webp',
-  castle: '/cities/castle.webp',
-};
-/** Displayed icon width in map units (scaled with the label counter-zoom). */
-const CITY_ICON_WIDTH: Record<CityTier, number> = { village: 19, town: 24, castle: 29 };
+/** Marker size in map units. Tiers are circle / triangle / square. */
+const CITY_MARKER_SIZE: Record<CityTier, number> = { village: 9, town: 11, castle: 13 };
 
 /** Local geometry of a city marker; (0, 0) is the city point at the centre of the ownership plate. */
 interface CityLayout {
@@ -58,12 +50,10 @@ function cityTier(city: City): CityTier {
   return city.multiplier >= 3 ? 'castle' : city.multiplier >= 1.5 ? 'town' : 'village';
 }
 
-function cityLayout(city: City, textures: CityTextures | null): CityLayout {
+function cityLayout(city: City): CityLayout {
   const tier = cityTier(city);
-  const w = CITY_ICON_WIDTH[tier];
-  const tex = textures?.[tier];
-  const h = tex ? (w * tex.height) / tex.width : w * 0.75;
-  return { tier, rx: w * 0.56, ry: w * 0.24, w, h, top: -h };
+  const w = CITY_MARKER_SIZE[tier];
+  return { tier, rx: w / 2, ry: w / 2, w, h: w, top: -w / 2 };
 }
 
 /** Rounded cartoon flame with ink outline, base at (0, 0), pointing up. */
@@ -258,7 +248,6 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
   const layers = useRef<{ terrain: Container; territory: Container; routes: Container; highlight: Graphics; cities: Container } | null>(null);
   const nodes = useRef(new Map<string, CityNode>());
   const decorations = useRef<Graphics[]>([]);
-  const textures = useRef<CityTextures | null>(null);
   const fitScale = useRef(1);
   const userMoved = useRef(false);
   const drag = useRef<{ id: number; x: number; y: number; vx: number; vy: number; moved: number } | null>(null);
@@ -403,17 +392,7 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
         resolution: Math.min(window.devicePixelRatio || 1, 2),
         preference: 'webgl',
       })
-      .then(async () => {
-        // City icons are cached by Assets across remounts; a failed load falls back to plain plates.
-        const tiers = Object.keys(CITY_ICON_URL) as CityTier[];
-        for (const tier of tiers) {
-          const alias = `city-${tier}`;
-          if (!Assets.resolver.hasKey(alias)) Assets.add({ alias, src: CITY_ICON_URL[tier], data: { autoGenerateMipmaps: true } });
-        }
-        const loaded = await Assets.load<Texture>(tiers.map((tier) => `city-${tier}`)).catch(() => null);
-        textures.current = loaded
-          ? { village: loaded['city-village'], town: loaded['city-town'], castle: loaded['city-castle'] }
-          : null;
+      .then(() => {
         if (cancelled) {
           app.destroy(true, { children: true });
           return;
@@ -557,39 +536,22 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
     for (const c of sorted) {
       const node = new Container();
       node.position.set(c.x, c.y);
-      const layout = cityLayout(c, textures.current);
+      const layout = cityLayout(c);
       const { tier, rx, ry, w, h, top } = layout;
       const color = colorOf(c);
-      // Back layer: castle brass ring, country-colour ownership plate, and the initial flag behind the roof.
-      const back = new Graphics();
-      if (tier === 'castle') {
-        back.ellipse(0, 0, rx + 2.6, ry + 2.2).fill({ color: PAPER, alpha: 0.9 }).stroke({ width: 1.6, color: BRASS });
-      }
-      back.ellipse(0, 0, rx, ry).fill({ color }).stroke({ width: 1.4, color: INK });
+      // Simple tier markers: 100% circle, 150% triangle, 300% square.
+      const marker = new Graphics();
+      if (tier === 'village') marker.circle(0, 0, w / 2);
+      else if (tier === 'town') marker.poly([0, -h / 2, w / 2, h / 2, -w / 2, h / 2]);
+      else marker.rect(-w / 2, -h / 2, w, h);
+      marker.fill({ color }).stroke({ width: 1.5, color: INK, join: 'round' });
       if (c.initial) {
         const px = -rx * 0.82;
         const pt = top - 4;
-        back.moveTo(px, -h * 0.3).lineTo(px, pt).stroke({ width: 1.3, color: INK });
-        back.poly([px, pt, px + 9, pt + 2, px, pt + 5.5]).fill({ color }).stroke({ width: 0.8, color: INK });
+        marker.moveTo(px, 0).lineTo(px, pt).stroke({ width: 1.3, color: INK });
+        marker.poly([px, pt, px + 8, pt + 2, px, pt + 5]).fill({ color }).stroke({ width: 0.8, color: INK });
       }
-      node.addChild(back);
-      const tex = textures.current?.[tier];
-      if (tex) {
-        const icon = new Sprite(tex);
-        icon.anchor.set(0.5, 1);
-        icon.width = w;
-        icon.height = h;
-        icon.position.set(0, ry * 0.15);
-        node.addChild(icon);
-      } else {
-        // Asset fallback keeps the tier legible: dot, ringed dot, diamond.
-        const g = new Graphics();
-        const r = h * 0.32;
-        g.circle(0, -h * 0.45, r).fill({ color }).stroke({ width: 1.4, color: INK });
-        if (tier === 'castle') g.poly([0, -h * 0.45 - 3.4, 3.4, -h * 0.45, 0, -h * 0.45 + 3.4, -3.4, -h * 0.45]).fill({ color: 0xf2d68e });
-        else if (tier === 'town') g.circle(0, -h * 0.45, r * 0.38).fill({ color: PAPER });
-        node.addChild(g);
-      }
+      node.addChild(marker);
       if (myCityIds.has(c.id)) {
         const front = new Graphics();
         const ox = rx + 1;

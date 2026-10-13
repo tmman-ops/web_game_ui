@@ -14,7 +14,7 @@ A browser-first, seasonal strategy game in which players develop land, recruit l
 - **Troop leader:** a recruitable character with Attack, Speed, and Leadership abilities.
 - **Army:** soldiers of one troop type assigned to one troop leader, arranged in up to five occupied slots.
 - **Slot:** soldiers of one troop tier within an army. Slots are not separate battlefield armies.
-- **Land:** one player's 4×4 building area in a city.
+- **Land:** one player's 4×5 (4 columns × 5 rows) building area in a city.
 - **Round:** a battle cycle in which armies take their turns, followed by a shared inter-round gap.
 
 The target is approximately 1,000 players per season, potentially 99% AI-controlled. This is not a confirmed simultaneous-connection target.
@@ -22,7 +22,7 @@ The target is approximately 1,000 players per season, potentially 99% AI-control
 ## 2. World and seasons
 
 - Cities and their connecting routes form a randomly generated map. The UI displays both cities and routes.
-- The original example is 200 cities and four countries located near four corners, each with four initial cities. Treat these counts as the reference scenario, not fixed launch limits.
+- New worlds contain 100 cities and four countries located near four corners, each with four initial cities.
 - Remaining cities start neutral with defending armies.
 - A season ends when one country owns every city, or after 30 days, whichever happens first.
 - At the time limit, the country with the most cities wins. Countries tied for the highest city count win together.
@@ -44,7 +44,7 @@ For the 200-city example, the category counts are 100, 80, and 20. Distance meas
 ## 3. Land, resources, and buildings
 
 - A player may own at most 15 lands, including lands in different friendly cities.
-- Each land has 4×4 cells, with at most one building per cell.
+- Each land has 20 cells (4 columns × 5 rows), with at most one building per cell.
 - Enemy capture destroys the player's land in that city, including its stored land resources.
 - Production is private per player and continues while the player is offline. Other players cannot view that player's productivity.
 
@@ -59,14 +59,14 @@ There are exactly **four resources**. Bricks were explicitly removed.
 
 - Resource-producing buildings increase productivity; money has its own production building.
 - Warehouses increase the storage limits of wood, iron, and food.
-- Barracks upgrades allow training higher-tier soldiers at different resource costs.
+- Barracks (maximum level 10) speed up training: time = count × seconds per soldier × tier factor ÷ barracks level. Tiers 2–4 must first be researched per land at a Technology academy (any order); tiers 3–4 also need the barracks at level 10. Higher tiers cost more resources.
 - Player levels grant daily money automatically, including while offline.
 - Player-wide money survives land loss and country changes.
 - Exact building catalogues, upgrade costs, queues, transfer rules, and the daily reward boundary are not yet chosen.
 
 ### Land appearance
 
-Use the supplied land screenshot as a visual reference: an isometric arrangement on grass, distinct building sprites, visible building levels, and a highlighted selected building. The implementation retains **16 cells**, rather than reproducing the reference's larger arrangement.
+Use the supplied land screenshot as a visual reference: an isometric arrangement on grass, distinct building sprites, visible building levels, and a highlighted selected building. Each land has **20 cells**, arranged in four columns and five rows.
 
 Use original or appropriately licensed art. Wood, iron, and food displays refer to the selected land; money is displayed as a separate player-wide balance. The exact layout remains a design proposal, not an approved mockup.
 
@@ -117,7 +117,7 @@ A counter matchup causes 50% additional damage. Base damage, defence, health, an
 ## 6. Battle participation and battlefield
 
 - Hostile armies meeting in a city start an automatic battle, including battles against neutral defenders.
-- The battlefield is a 25×25 grid, with the city icon at its centre.
+- The battlefield is a 20×20 grid, with the city marker at its centre.
 - Route gates appear near the battlefield boundary/corners according to connected cities. Attackers enter through the gate corresponding to their arrival route; defenders enter from the centre.
 - Friendly armies may overlap on a cell.
 - Armies move and attack automatically. An army can move and attack during the same turn. Diagonal movement is not allowed.

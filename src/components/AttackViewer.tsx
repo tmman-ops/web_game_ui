@@ -35,7 +35,6 @@ export function AttackViewer({ event, armies, durationMs, paused, isPlaying, onT
             <span className="duel__slot-number">{L.t('slot', { n: i + 1 })}</span>
             {slot ? <>
               <SoldierPortrait type={army.type} tier={slot.tier} color={army.color} attacking={attacking && active} />
-              <span className="duel__tier">T{slot.tier}</span>
               <strong className="duel__number">
                 {!attacking && active ? <><span className="duel__before">{L.num(slot.count + event.kills)}</span><span className="duel__after">{L.num(slot.count)}</span></> : L.num(slot.count)}
               </strong>

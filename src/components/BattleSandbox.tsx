@@ -15,6 +15,7 @@ import { useBattleLabels, type BattleLabelKey, type BattleLabels } from '../batt
 import { DEFAULT_GATES, demoScenario, neutralScenario, quickAttacker } from '../battle/scenario';
 import {
   CITY_CENTER,
+  GRID_SIZE,
   MAX_SLOTS,
   TIERS,
   TROOP_TYPES,
@@ -97,8 +98,8 @@ function defaultForm(countryId: string): FormState {
     speed: '50',
     leadership: '50',
     food: '8000',
-    x: '12',
-    y: '24',
+    x: String(CITY_CENTER.x),
+    y: String(GRID_SIZE - 1),
     slots: Array.from({ length: MAX_SLOTS }, (_, i) => ({ tier: 1 as Tier, count: i === 0 ? '500' : '0' })),
   };
 }
@@ -616,7 +617,7 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
                 {L.t('slotsShort')}:{' '}
                 {selected.slots.map((s, i) => (
                   <span key={i} className="bsandbox__slotchip">
-                    T{s.tier} × {L.num(s.count)}
+                    {L.t('slot', { n: i + 1 })} × {L.num(s.count)}
                   </span>
                 ))}
               </p>
@@ -670,11 +671,11 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
               ))}
               <label>
                 {L.t('spawnX')}
-                <input type="number" min={0} max={24} value={form.x} onChange={(e) => setForm({ ...form, x: e.target.value })} />
+                <input type="number" min={0} max={GRID_SIZE - 1} value={form.x} onChange={(e) => setForm({ ...form, x: e.target.value })} />
               </label>
               <label>
                 {L.t('spawnY')}
-                <input type="number" min={0} max={24} value={form.y} onChange={(e) => setForm({ ...form, y: e.target.value })} />
+                <input type="number" min={0} max={GRID_SIZE - 1} value={form.y} onChange={(e) => setForm({ ...form, y: e.target.value })} />
               </label>
               <div className="bform__wide bform__gates">
                 <span>{L.t('useGate')}:</span>

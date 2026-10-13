@@ -136,9 +136,9 @@ const en = {
   'ev.MOVE': '{army} moves {steps} cells to {x}, {y}.',
   'ev.NO_TARGET': '{army}: no enemy in range.',
   'ev.SLOT_NO_FOOD': '{army} slot {n} cannot pay {need} food ({left} left).',
-  'ev.ATTACK': '{army} slot {n} (T{tier}, {soldiers}) hits {target} T{targetTier}: −{kills}{counter}.',
+  'ev.ATTACK': '{army} slot {n} ({soldiers} soldiers) hits {target}: −{kills}{counter}.',
   counterTag: ' (counter +50%)',
-  'ev.SLOT_DESTROYED': '{army} loses its T{tier} slot.',
+  'ev.SLOT_DESTROYED': '{army} loses its front slot.',
   'ev.ARMY_DESTROYED': '{army} is destroyed.',
   'ev.BATTLE_END': 'Battle over: {side} victory ({reason}).',
 };
@@ -269,9 +269,9 @@ const zh: Record<BattleLabelKey, string> = {
   'ev.MOVE': '{army} 移動 {steps} 格至 {x}, {y}。',
   'ev.NO_TARGET': '{army}：射程內無敵軍。',
   'ev.SLOT_NO_FOOD': '{army} 第 {n} 位需 {need} 糧（剩 {left}），無法攻擊。',
-  'ev.ATTACK': '{army} 第 {n} 位（{tier} 階，{soldiers} 人）攻擊 {target} {targetTier} 階：−{kills}{counter}。',
+  'ev.ATTACK': '{army} 第 {n} 位（{soldiers} 人）攻擊 {target}：−{kills}{counter}。',
   counterTag: '（剋制 +50%）',
-  'ev.SLOT_DESTROYED': '{army} 的 {tier} 階兵位全滅。',
+  'ev.SLOT_DESTROYED': '{army} 的前列兵位全滅。',
   'ev.ARMY_DESTROYED': '{army} 被殲滅。',
   'ev.BATTLE_END': '戰鬥結束：{side}勝利（{reason}）。',
 };

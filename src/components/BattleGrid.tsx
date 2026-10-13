@@ -1,4 +1,4 @@
-// Reusable 25×25 battlefield. Pure presentation: armies, gates and an optional
+// Reusable 20×20 battlefield. Pure presentation: armies, gates and an optional
 // animation cue come in via props; clicks/keyboard activation go out.
 // Used by the mock combat sandbox and intended for the real city idle view.
 
@@ -361,7 +361,6 @@ function Unit({ stack, animation, attacker, target, selected }: UnitProps) {
       </div>
       <span className="bunit__count">
         {shortCount(total)}
-        <small>T{tier}</small>
       </span>
       {rep.foodDepleted && <span className="bunit__nofood-icon" />}
       {isTarget && animation?.kills !== undefined && (

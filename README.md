@@ -6,7 +6,7 @@
 
 Follow the [Windows installation and hosting guide](docs/windows-hosting.md) to clone both repositories under `D:\`, create the database, build, and start the game. It includes a free temporary HTTPS address with Cloudflare Quick Tunnel; no Docker or paid domain is required.
 
-Implemented: accounts with country choice, English/Traditional Chinese, a connected 200-city map, private 4×4 lands, offline production, timed concurrent construction, training queues, paid timed supply transfers, recruitment, persistent city deployments, friendly marching, an admin balance editor, and an isolated animated combat sandbox.
+Implemented: accounts with country choice, English/Traditional Chinese, a connected 200-city map, private 4-column × 5-row (20-plot) lands, offline production, timed concurrent construction, training queues, per-land soldier-tier research, paid timed supply transfers, recruitment, persistent city deployments, friendly marching, an admin balance editor, and an isolated animated combat sandbox.
 
 **Not implemented yet:** authoritative live battles/spectating, hostile marching/conquest, groups/orders, game-controlled AI, kill progression, or season resolution. The sandbox copies city positions but never changes real troops, resources, or ownership. Country choice currently means registering on this independent server, not a central multi-server account.
 

@@ -152,41 +152,12 @@ export function UnitIcon({ type, tier, size = 48, title, className }: { type: st
 /* ---------- City emblem for the inspector ---------- */
 
 export function CityEmblem({ color, multiplier, size = 72 }: { color: string; multiplier: number; size?: number }) {
-  const roof = color;
-  const wall = '#e8dcc0';
-  const ink = '#3a3226';
-  const big = multiplier >= 3;
-  const mid = multiplier >= 1.5;
+  const tier = multiplier >= 3 ? 'square' : multiplier >= 1.5 ? 'triangle' : 'circle';
   return (
-    <Svg size={size} viewBox="0 0 96 72">
-      <ellipse cx="48" cy="64" rx="42" ry="6" fill="#d9caa6" />
-      {/* walls */}
-      <path d="M10 62V44h76v18z" fill={wall} stroke={ink} strokeWidth="1.3" />
-      {Array.from({ length: 10 }, (_, i) => (
-        <rect key={i} x={11 + i * 7.5} y={40} width="4" height="4" fill={wall} stroke={ink} strokeWidth="1" />
-      ))}
-      <path d="M42 62v-9a6 6 0 0 1 12 0v9z" fill="#5a4630" stroke={ink} strokeWidth="1.2" />
-      {/* gate tower */}
-      <path d="M30 44V32h36v12" fill={wall} stroke={ink} strokeWidth="1.3" />
-      <path d="M24 33 48 24l24 9z" fill={roof} stroke={ink} strokeWidth="1.3" strokeLinejoin="round" />
-      {mid && (
-        <>
-          <path d="M36 25v-6h24v6" fill={wall} stroke={ink} strokeWidth="1.2" />
-          <path d="M31 20 48 13l17 7z" fill={roof} stroke={ink} strokeWidth="1.2" strokeLinejoin="round" />
-        </>
-      )}
-      {big && (
-        <>
-          <path d="M41 14V9h14v5" fill={wall} stroke={ink} strokeWidth="1.1" />
-          <path d="M37 10 48 4l11 6z" fill={roof} stroke={ink} strokeWidth="1.1" strokeLinejoin="round" />
-          <circle cx="48" cy="3" r="1.8" fill="#d8ae4f" stroke={ink} strokeWidth="0.8" />
-        </>
-      )}
-      {/* flags */}
-      <path d="M14 44V30" stroke={ink} strokeWidth="1.2" />
-      <path d="M14 30h8l-2 3 2 3h-8z" fill={roof} stroke={ink} strokeWidth="0.8" />
-      <path d="M82 44V30" stroke={ink} strokeWidth="1.2" />
-      <path d="M82 30h-8l2 3-2 3h8z" fill={roof} stroke={ink} strokeWidth="0.8" />
+    <Svg size={size} viewBox="0 0 72 72">
+      {tier === 'circle' && <circle cx="36" cy="36" r="23" fill={color} stroke="#3a3226" strokeWidth="3" />}
+      {tier === 'triangle' && <path d="M36 10 64 60H8Z" fill={color} stroke="#3a3226" strokeWidth="3" strokeLinejoin="round" />}
+      {tier === 'square' && <rect x="12" y="12" width="48" height="48" rx="2" fill={color} stroke="#3a3226" strokeWidth="3" />}
     </Svg>
   );
 }

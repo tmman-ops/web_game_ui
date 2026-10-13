@@ -3,10 +3,10 @@ import { api, LAND_RESOURCES, RESOURCE_KEYS, type Catalog, type CatalogBuilding,
 import { useI18n } from '../i18n';
 import { BuildingThumb } from '../art/buildings';
 import { ResourceIcon, UnitIcon } from '../art/icons';
-import { availableFor, buildCost, productionPerHour, shortfall } from '../economy';
+import { availableFor, buildCost, militaryMaxLevel, productionPerHour, shortfall, TECHNOLOGY } from '../economy';
 import { multiplierPercent } from '../theme';
 import { CostList, EmptyState, FeedbackLine, LandPicker, Loading, MissingText, resourceLabelKey, useFeedback, useNow } from './common';
-import { LandBoard } from './LandBoard';
+import { COLS, LandBoard } from './LandBoard';
 import {
   buildJobFor,
   estimatedBuildSeconds,
@@ -273,9 +273,16 @@ function useEffectText(catalog: Catalog) {
     }
     const unit = catalog.units.find((u) => u.building === def.type);
     if (unit) {
-      const maxTier = Math.max(...catalog.units.filter((u) => u.building === def.type).map((u) => u.tier));
-      if (level === 0) return t('slot.trainsFirst', { unit: td(`unit.${unit.type}`) });
-      return t('slot.trains', { unit: td(`unit.${unit.type}`), tier: Math.min(maxTier, level) });
+      // Barracks level only speeds training up; tiers 3+ additionally need the maximum level.
+      const required = militaryMaxLevel(rulesOf(catalog));
+      if (level === 0) return t('slot.trainsFirst', { unit: td(`unit.${unit.type}`), max: required });
+      if (level >= def.maxLevel) return t('slot.trainsMax', { unit: td(`unit.${unit.type}`), cur: level, max: required });
+      return t('slot.trains', { unit: td(`unit.${unit.type}`), cur: level, next: level + 1, max: required });
+    }
+    if (def.type === TECHNOLOGY) {
+      if (level === 0) return t('slot.researchFirst');
+      if (level >= def.maxLevel) return t('slot.researchMax', { cur: level });
+      return t('slot.research', { cur: level, next: level + 1 });
     }
     return '';
   };
@@ -290,8 +297,8 @@ function SlotInspector({ me, land, slot, catalog, multiplier, act, busy, jobs }:
   const building = land.buildings.find((b) => b.slot === slot);
   const job = buildJobFor(jobs, land.id, slot);
   const available = availableFor(me, land);
-  const r = Math.floor(slot / 4) + 1;
-  const c = (slot % 4) + 1;
+  const r = Math.floor(slot / COLS) + 1;
+  const c = (slot % COLS) + 1;
   const activePlots = jobs.filter((j) => j.kind === 'BUILD' && j.landId === land.id).length;
   const eta = (level: number) => (rules ? t('slot.duration', { time: duration(estimatedBuildSeconds(rules, level)) }) : null);
 

@@ -1777,6 +1777,124 @@ select {
   flex: none;
 }
 
+/* Research (Technology academy) */
+.research-strip {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid #3e5a8a;
+  border-radius: 10px;
+  background: var(--paper-hi);
+}
+.research-strip__hall {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.research-strip__hall > div {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+}
+.research-strip__name {
+  font-family: var(--serif);
+  font-size: 15px;
+}
+.research-strip__prices,
+.research-strip__active {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.research-prices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.research-prices li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.research-prices__time {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.research-box {
+  border-top-color: #9fb0cf;
+}
+.requirements {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+.requirements li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.requirements .is-met {
+  color: var(--jade-700);
+}
+.requirements .is-unmet {
+  color: #9a3b1f;
+}
+.unit-matrix__factor {
+  display: block;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.unit-matrix__speed {
+  color: var(--jade-700) !important;
+  font-weight: 600;
+}
+.unit-cell__meta--research {
+  color: #3e5a8a;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.unit-cell.is-researching {
+  border-color: #9fb0cf;
+  border-style: dashed;
+}
+.unit-cell__researched {
+  color: var(--jade-700);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+@media (max-width: 1280px) {
+  .research-strip {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+  .research-strip__active {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 900px) {
+  .research-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ---------- Auth ---------- */
 .auth {
   min-height: 100%;

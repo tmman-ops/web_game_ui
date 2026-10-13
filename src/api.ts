@@ -95,7 +95,8 @@ export type BuildingType =
   | 'WAREHOUSE'
   | 'INFANTRY_BARRACKS'
   | 'CAVALRY_BARRACKS'
-  | 'ARCHERY_RANGE';
+  | 'ARCHERY_RANGE'
+  | 'TECHNOLOGY';
 
 export type UnitType = 'INFANTRY' | 'CAVALRY' | 'ARCHER';
 export const UNIT_TYPES: UnitType[] = ['INFANTRY', 'CAVALRY', 'ARCHER'];
@@ -126,13 +127,26 @@ export interface CatalogRules {
   otherMaxLevel: number;
   buildingSecondsPerLevel: number;
   trainingSecondsPerSoldier: number;
+  /** Maximum level of military buildings (barracks); tiers 3+ require a barracks at this level. */
+  militaryMaxLevel?: number;
+  /** Per-tier training time multiplier, index tier-1 (default [1, 2, 2, 4]). */
+  trainingTimeFactorByTier?: number[];
   transferSecondsPerRoute: number;
   transferMoneyPerResource: number;
   travelSecondsPerRoute: Record<string, number>;
 }
 
+/** Research of one soldier tier at a land's TECHNOLOGY building. */
+export interface CatalogInventionTier {
+  cost: Cost;
+  /** Base seconds; the queued job takes ceil(seconds / highest TECHNOLOGY level). */
+  seconds: number;
+}
+
 export interface Catalog {
   rules: CatalogRules;
+  /** Four entries, index tier-1. Tier 1 is always known; may be absent on older servers. */
+  invention?: { tiers: CatalogInventionTier[] };
   revision: number;
   buildings: CatalogBuilding[];
   units: CatalogUnit[];
@@ -167,6 +181,8 @@ export interface Land {
   production: { wood: number; iron: number; food: number; money: number };
   buildings: Building[];
   soldiers: SoldierStack[];
+  /** Researched soldier tiers on this land as `TYPE:tier` keys (tier 1 is implicit). */
+  invented?: string[];
 }
 
 export interface Leader {
@@ -192,7 +208,7 @@ export interface Player {
   kills: number;
 }
 
-export type JobKind = 'BUILD' | 'TRAIN' | 'TRANSFER';
+export type JobKind = 'BUILD' | 'TRAIN' | 'TRANSFER' | 'INVENT';
 export type JobStatus = 'PENDING' | 'WAITING_STORAGE';
 
 /** A server-owned timed job. Completion is only ever reported by the server. */
@@ -302,6 +318,8 @@ export const api = {
   recruit: (cityId: string) => request<Me>('POST', '/api/leaders/recruit', { cityId }),
   train: (landId: string, type: string, tier: number, count: number) =>
     request<Me>('POST', `/api/lands/${encodeURIComponent(landId)}/train`, { type, tier, count }),
+  invent: (landId: string, type: string, tier: number) =>
+    request<Me>('POST', `/api/lands/${encodeURIComponent(landId)}/invent`, { type, tier }),
   transfer: (landId: string, targetLandId: string, supplies: { wood: number; iron: number; food: number }) =>
     request<Me>('POST', `/api/lands/${encodeURIComponent(landId)}/transfer`, { targetLandId, ...supplies }),
   adminBalance: () => request<BalanceEnvelope>('GET', '/api/admin/balance'),

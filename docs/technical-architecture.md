@@ -104,7 +104,7 @@ Private production must not be sent to unauthorized browsers and merely hidden i
 
 Use stable translation keys for English and Traditional Chinese, including unit names, errors, order states, and administrator-visible labels. Keep game identifiers separate from translated text. Desktop-versus-mobile launch support remains undecided.
 
-Render battle and world state through PixiJS; use React for accessible controls and textual details. The land renderer should preserve logical 4×4 coordinates beneath an isometric projection. Overlapping armies need a selectable stack/detail view rather than silently hiding units.
+Render battle and world state through PixiJS; use React for accessible controls and textual details. The land renderer should preserve logical 4-column × 5-row coordinates beneath an isometric projection. Overlapping armies need a selectable stack/detail view rather than silently hiding units.
 
 ## 9. Live configuration
 

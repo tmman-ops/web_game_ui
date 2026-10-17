@@ -13,10 +13,12 @@ import { BarracksView } from './components/BarracksView';
 import { ErrorBlock, Loading } from './components/common';
 import { AdminView } from './components/AdminView';
 import { BattleSandbox } from './components/BattleSandbox';
+import { PlayersView } from './components/PlayersView';
+import { AiStatusView } from './components/AiStatusView';
 import { CityView } from './components/CityView';
 import type { Army, Gate } from './battle/types';
 
-const VIEWS: View[] = ['world', 'lands', 'leaders', 'barracks', 'city', 'sandbox', 'admin'];
+const VIEWS: View[] = ['world', 'lands', 'leaders', 'barracks', 'city', 'sandbox', 'admin', 'players', 'ai'];
 
 function viewFromHash(): View {
   const h = window.location.hash.replace(/^#\/?/, '');
@@ -168,6 +170,10 @@ export function App() {
             authenticated={authenticated}
             onSignIn={signIn}
           />
+        ) : view === 'ai' && session?.user?.admin ? (
+          <AiStatusView />
+        ) : view === 'players' ? (
+          <PlayersView myCountry={me?.player.countryId ?? null} isAdmin={session?.user?.admin} />
         ) : view === 'lands' ? (
           <LandsView me={me} catalog={catalog} cities={cities} land={land} routes={world?.routes} onJobDue={game.refreshNow} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
         ) : view === 'leaders' ? (

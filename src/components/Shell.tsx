@@ -5,7 +5,7 @@ import { BrandMark, NavIcon, ResourceIcon, UiIcon } from '../art/icons';
 import { totalMoneyRate } from '../economy';
 import { resourceLabelKey } from './common';
 
-export type View = 'world' | 'lands' | 'leaders' | 'barracks' | 'city' | 'sandbox' | 'admin';
+export type View = 'world' | 'lands' | 'leaders' | 'barracks' | 'city' | 'sandbox' | 'admin' | 'players' | 'ai';
 
 interface TopBarProps {
   session: Session;
@@ -130,14 +130,14 @@ export function TopBar({ session, me, land, cities, offline, syncing, lastSync, 
   );
 }
 
-const NAV: View[] = ['world', 'lands', 'leaders', 'barracks', 'sandbox'];
+const NAV: View[] = ['world', 'lands', 'leaders', 'barracks', 'players', 'sandbox'];
 
 export function Sidebar({ view, onNavigate, authenticated, admin, world, onSignIn }: { view: View; onNavigate: (v: View) => void; authenticated: boolean; admin?: boolean; world: World | null; onSignIn: () => void }) {
   const { t, date } = useI18n();
   return (
     <nav className="sidebar" aria-label={t('nav.label')}>
       <ul className="sidebar__nav">
-        {(admin ? [...NAV, 'admin' as const] : NAV).map((v) => {
+        {(admin ? [...NAV, 'admin' as const, 'ai' as const] : NAV).map((v) => {
           const locked = !authenticated && v !== 'world';
           return (
             <li key={v}>
@@ -148,7 +148,7 @@ export function Sidebar({ view, onNavigate, authenticated, admin, world, onSignI
                 onClick={() => (locked ? onSignIn() : onNavigate(v))}
                 title={locked ? t('city.reasonGuest') : undefined}
               >
-                <NavIcon kind={v === 'admin' ? 'leaders' : v === 'sandbox' ? 'barracks' : v === 'city' ? 'world' : v} />
+                <NavIcon kind={v === 'admin' || v === 'players' || v === 'ai' ? 'leaders' : v === 'sandbox' ? 'barracks' : v === 'city' ? 'world' : v} />
                 <span>{t(`nav.${v}`)}</span>
                 {locked && <UiIcon kind="lock" size={12} className="nav-item__lock" />}
               </button>

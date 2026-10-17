@@ -32,6 +32,7 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [showFormation, setShowFormation] = useState(false);
   const [target, setTarget] = useState({ x: 12, y: 12 });
   const [landId, setLandId] = useState('');
   const [leaderId, setLeaderId] = useState('');
@@ -116,6 +117,7 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
             <button className="btn" disabled={!canMove || !destination || busy} onClick={() => active && void command(() => api.marchArmy(active.id, destination), say('March scheduled. Travel time is fixed at departure.', '已安排行軍，時間於出發時確定。'))}>{say('March', '行軍')}</button>
             <button className="btn" disabled={!canMove || !land || busy} onClick={() => active && land && void command(() => api.disbandArmy(active.id, land.id), say('Soldiers and food returned; leader is available.', '士兵及糧食已歸還，將領可再次編軍。'))}>{say('Disband into this land', '解散並返回本地領地')}</button></>}
           <hr /><button className="btn" onClick={() => onSimulate(shown, field.gates)}>{say('Test this deployment in sandbox', '以此部署進行模擬')}</button>
+          {active && <button className="btn" onClick={() => setShowFormation(true)}>{say('View formation', '查看編制')}</button>}
           <p className="hint">{say('Add an opposing army in the sandbox, then Start. Existing positions stay unchanged.', '在模擬中加入敵軍後開始。既有位置維持不變。')}</p>
         </aside>
       </div>
@@ -141,6 +143,28 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
       {own.some(a => a.destinationCityId) && <section className="city-formation"><h2>{say('Your marching armies', '行軍中軍隊')}</h2>
         {own.filter(a => a.destinationCityId).map(a => <p key={a.id}>{a.name} → {cityName(world.cities.find(c => c.id === a.destinationCityId))} · {a.arrivesAt && new Date(a.arrivesAt).toLocaleTimeString()}</p>)}
       </section>}
+
+      {showFormation && active && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}
+             onClick={() => setShowFormation(false)}>
+          <div style={{ background: '#fff', padding: 16, borderRadius: 8, minWidth: 320 }} onClick={e => e.stopPropagation()}>
+            <h3>{active.name} — {say('Formation', '編制')}</h3>
+            <p>{td(`unit.${active.type}`)} · {say('Attack', '攻擊')} {active.attack} / {say('Speed', '速度')} {active.speed}</p>
+            <ol style={{ listStyle: 'none', padding: 0, display: 'flex', gap: 8 }}>
+              {Array.from({ length: 5 }, (_, i) => {
+                const slot = active.slots[i];
+                return (
+                  <li key={i} style={{ border: '1px solid #ccc', padding: 8, minWidth: 60, textAlign: 'center' }}>
+                    <div>{say('Slot', '槽')} {i + 1}</div>
+                    {slot ? <><div>T{slot.tier}</div><strong>{slot.count}</strong></> : <div>—</div>}
+                  </li>
+                );
+              })}
+            </ol>
+            <button className="btn" onClick={() => setShowFormation(false)}>{say('Close', '關閉')}</button>
+          </div>
+        </div>
+      )}
     </>}
   </div>;
 }

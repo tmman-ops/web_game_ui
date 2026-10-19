@@ -111,13 +111,24 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
             {say('Attack / Speed / Leadership', '攻擊 / 速度 / 統率')}: {active.attack} / {active.speed} / {active.leadership}<br />
             {say('Food', '糧食')}: {active.food}{active.arrivesAt && <><br />{say('Moving; arrives', '移動中，抵達時間')} {new Date(active.arrivesAt).toLocaleTimeString()}</>}</p>}
           <button className="btn btn--primary" disabled={!canMove || busy} onClick={() => active && void command(() => api.moveArmy(active.id, target.x, target.y), say('Movement scheduled.', '已安排移動。'))}>{say('Move to selected cell', '移至選擇位置')}</button>
-          {(() => {
-            const countries = new Set((field?.armies ?? []).map(a => a.countryId).filter(Boolean));
-            if (countries.size >= 2) {
-              return <button className="btn btn--primary" onClick={() => api.triggerBattle(cityId).then(() => window.location.reload())}>{say('Start battle', '開始戰鬥')}</button>;
-            }
-            return null;
-          })()}
+          
+      <details style={{ marginTop: 8 }}>
+        <summary>管理員：重新分配軍隊</summary>
+        <form onSubmit={async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          await api.reassignArmy(String(fd.get('army')), String(fd.get('user')));
+          window.location.reload();
+        }} style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+          <select name="army" className="select" required>
+            <option value="">選擇軍隊</option>
+            {(field?.armies ?? []).map(a => <option key={a.id} value={a.id}>{a.name} ({a.countryId})</option>)}
+          </select>
+          <input name="user" placeholder="新擁有者 username" className="input" style={{ width: 140 }} required />
+          <button className="btn" type="submit">重新分配</button>
+        </form>
+      </details>
+<button className="btn btn--primary" onClick={() => api.triggerBattle(cityId).then(() => window.location.reload())}>{say('Start battle', '開始戰鬥')}</button>
           {ownedCity && <><label className="field"><span>{say('Connected city', '相連城池')}</span>
             <select className="select" value={destination} onChange={e => setDestination(e.target.value)}><option value="">—</option>
               {neighbours.map(c => <option key={c.id} value={c.id}>{cityName(c)}</option>)}</select></label>

@@ -538,7 +538,7 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
       node.position.set(c.x, c.y);
       const layout = cityLayout(c);
       const { tier, rx, ry, w, h, top } = layout;
-      const color = c.battleActive ? 0xe0432a : colorOf(c);
+      const color = colorOf(c);
       // Simple tier markers: 100% circle, 150% triangle, 300% square.
       const marker = new Graphics();
       if (tier === 'village') marker.circle(0, 0, w / 2);

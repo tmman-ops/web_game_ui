@@ -111,6 +111,13 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
             {say('Attack / Speed / Leadership', '攻擊 / 速度 / 統率')}: {active.attack} / {active.speed} / {active.leadership}<br />
             {say('Food', '糧食')}: {active.food}{active.arrivesAt && <><br />{say('Moving; arrives', '移動中，抵達時間')} {new Date(active.arrivesAt).toLocaleTimeString()}</>}</p>}
           <button className="btn btn--primary" disabled={!canMove || busy} onClick={() => active && void command(() => api.moveArmy(active.id, target.x, target.y), say('Movement scheduled.', '已安排移動。'))}>{say('Move to selected cell', '移至選擇位置')}</button>
+          {(() => {
+            const countries = new Set((field?.armies ?? []).map(a => a.countryId).filter(Boolean));
+            if (countries.size >= 2) {
+              return <button className="btn btn--primary" onClick={() => api.triggerBattle(cityId).then(() => window.location.reload())}>{say('Start battle', '開始戰鬥')}</button>;
+            }
+            return null;
+          })()}
           {ownedCity && <><label className="field"><span>{say('Connected city', '相連城池')}</span>
             <select className="select" value={destination} onChange={e => setDestination(e.target.value)}><option value="">—</option>
               {neighbours.map(c => <option key={c.id} value={c.id}>{cityName(c)}</option>)}</select></label>

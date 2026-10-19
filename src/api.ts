@@ -330,5 +330,6 @@ export const api = {
   moveArmy: (id: string, x: number, y: number) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/position`, { x, y }),
   marchArmy: (id: string, cityId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/march`, { cityId }),
   attackArmy: (id: string, cityId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/attack`, { cityId }),
+  triggerBattle: (cityId: string) => request<{status: string}>('POST', `/api/admin/cities/${encodeURIComponent(cityId)}/battle`),
   disbandArmy: (id: string, landId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/disband`, { landId }),
 };

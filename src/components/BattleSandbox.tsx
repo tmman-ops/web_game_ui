@@ -33,6 +33,7 @@ import {
   type TroopType,
 } from '../battle/types';
 import { validateArmyDraft, validateSettings, type ArmyDraft, type ArmyIssue, type SettingsIssue } from '../battle/validation';
+import { api } from '../api';
 import { BattleGrid, type BattleAnimation } from './BattleGrid';
 import { AttackViewer } from './AttackViewer';
 import { BattleResults } from './BattleResults';
@@ -362,6 +363,14 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
   const hasBothSides =
     scenario.some((a) => a.countryId === defenderId) && scenario.some((a) => a.countryId !== defenderId);
   const canStart = phase === 'SETUP' && settingsIssues.length === 0 && hasBothSides;
+  const startServer = async () => {
+    const cityId = prompt('City ID for server battle:');
+    if (!cityId) return;
+    await api.triggerBattle(cityId);
+    const es = api.battleStream(cityId);
+    es.onmessage = (e) => console.log('Server battle:', e.data);
+    setTimeout(() => es.close(), 60000);
+  };
 
   function initBattle(): boolean {
     if (!canStart) return false;
@@ -543,6 +552,9 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
               <button type="button" className="btn btn--primary" onClick={start} disabled={!canStart}>
                 {L.t('start')}
               </button>
+            )}
+            {phase === 'SETUP' && (
+              <button type="button" className="btn" onClick={startServer}>Server Battle</button>
             )}
             {phase === 'RUNNING' && (
               <button type="button" className="btn btn--primary" onClick={() => setPhase('PAUSED')}>

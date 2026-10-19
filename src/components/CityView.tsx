@@ -40,6 +40,8 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
   const [food, setFood] = useState(0);
   const [slots, setSlots] = useState<ArmySlot[]>(Array.from({ length: 5 }, () => ({ tier: 1, count: 0 })));
   const [destination, setDestination] = useState('');
+  const [liveEvents, setLiveEvents] = useState<string[]>([]);
+  const [armyOverrides, setArmyOverrides] = useState<Record<string, {x: number, y: number}>>({});
   const revision = useRef(0);
   const now = useNow(250);
   const city = world.cities.find(c => c.id === cityId)!;
@@ -54,7 +56,7 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
   const neighbours = world.routes.flatMap(r => r.from === cityId ? [r.to] : r.to === cityId ? [r.from] : [])
     .map(id => world.cities.find(c => c.id === id)!).filter(Boolean);
   const countries = [...world.countries, { id: 'neutral', name: 'Neutral', nameZh: '中立', color: '#77736a' }];
-  const shown = (field?.armies ?? []).map(a => displayArmy(a, now));
+  const shown = (field?.armies ?? []).map(a => { const o = armyOverrides[a.id]; const d = displayArmy(a, now); return o ? { ...d, x: o.x, y: o.y } : d; });
   const moving = field?.armies.find(a => a.id === selected && a.arrivesAt && Date.parse(a.arrivesAt) > now && !a.destinationCityId);
 
   const reload = useCallback(async () => {
@@ -69,7 +71,17 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
     void reload();
     const id = window.setInterval(() => void reload(), 3000);
     const es = api.battleStream(cityId);
-    es.onmessage = (e) => { console.log('Battle event:', e.data); void reload(); };
+    es.onmessage = (e) => {
+      console.log('Battle event:', e.data);
+      setLiveEvents(prev => [...prev.slice(-20), e.data]);
+      try {
+        const ev = JSON.parse(e.data);
+        if (ev.type === 'move' && ev.attackerId) {
+          setArmyOverrides(prev => ({ ...prev, [ev.attackerId]: { x: (prev[ev.attackerId]?.x ?? 0) + 1, y: prev[ev.attackerId]?.y ?? 0 } }));
+        }
+      } catch {}
+      void reload();
+    };
     return () => { window.clearInterval(id); es.close(); revision.current++; };
   }, [reload, cityId]);
 
@@ -130,7 +142,8 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
           <button className="btn" type="submit">重新分配</button>
         </form>
       </details>
-<button className="btn btn--primary" onClick={() => {
+{liveEvents.length > 0 && <div style={{ fontSize: 12, maxHeight: 120, overflow: 'auto', background: '#f5f5f5', padding: 4, marginBottom: 8 }}>{liveEvents.map((e, i) => <div key={i}>{e}</div>)}</div>}
+        <button className="btn btn--primary" onClick={() => {
           console.log('Start battle clicked, cityId=', cityId);
           const armies = (field?.armies ?? []).map(a => displayArmy(a, Date.now()));
           console.log('Opening battle UI with', armies.length, 'armies');

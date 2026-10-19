@@ -52,7 +52,7 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
   const active = field?.armies.find(a => a.id === selected);
   const canMove = active?.ownerId === me?.player.id && !active?.arrivesAt;
   const neighbours = world.routes.flatMap(r => r.from === cityId ? [r.to] : r.to === cityId ? [r.from] : [])
-    .map(id => world.cities.find(c => c.id === id)!).filter(c => c.countryId === me?.player.countryId);
+    .map(id => world.cities.find(c => c.id === id)!).filter(Boolean);
   const countries = [...world.countries, { id: 'neutral', name: 'Neutral', nameZh: '中立', color: '#77736a' }];
   const shown = (field?.armies ?? []).map(a => displayArmy(a, now));
   const moving = field?.armies.find(a => a.id === selected && a.arrivesAt && Date.parse(a.arrivesAt) > now && !a.destinationCityId);
@@ -111,7 +111,7 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
             {say('Attack / Speed / Leadership', '攻擊 / 速度 / 統率')}: {active.attack} / {active.speed} / {active.leadership}<br />
             {say('Food', '糧食')}: {active.food}{active.arrivesAt && <><br />{say('Moving; arrives', '移動中，抵達時間')} {new Date(active.arrivesAt).toLocaleTimeString()}</>}</p>}
           <button className="btn btn--primary" disabled={!canMove || busy} onClick={() => active && void command(() => api.moveArmy(active.id, target.x, target.y), say('Movement scheduled.', '已安排移動。'))}>{say('Move to selected cell', '移至選擇位置')}</button>
-          {ownedCity && <><label className="field"><span>{say('Connected friendly city', '相連友方城池')}</span>
+          {ownedCity && <><label className="field"><span>{say('Connected city', '相連城池')}</span>
             <select className="select" value={destination} onChange={e => setDestination(e.target.value)}><option value="">—</option>
               {neighbours.map(c => <option key={c.id} value={c.id}>{cityName(c)}</option>)}</select></label>
             <button className="btn" disabled={!canMove || !destination || busy} onClick={() => active && void command(() => api.marchArmy(active.id, destination), say('March scheduled. Travel time is fixed at departure.', '已安排行軍，時間於出發時確定。'))}>{say('March', '行軍')}</button>

@@ -128,7 +128,12 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
           <button className="btn" type="submit">重新分配</button>
         </form>
       </details>
-<button className="btn btn--primary" onClick={() => api.triggerBattle(cityId).then(() => window.location.reload())}>{say('Start battle', '開始戰鬥')}</button>
+<button className="btn btn--primary" onClick={() => {
+          console.log('Start battle clicked, cityId=', cityId);
+          api.triggerBattle(cityId)
+            .then(r => { console.log('Battle trigger response:', r); })
+            .catch(e => { console.error('Battle trigger failed:', e); });
+        }}>{say('Start battle', '開始戰鬥')}</button>
           {ownedCity && <><label className="field"><span>{say('Connected city', '相連城池')}</span>
             <select className="select" value={destination} onChange={e => setDestination(e.target.value)}><option value="">—</option>
               {neighbours.map(c => <option key={c.id} value={c.id}>{cityName(c)}</option>)}</select></label>

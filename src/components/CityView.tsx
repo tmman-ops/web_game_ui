@@ -115,6 +115,7 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
             <select className="select" value={destination} onChange={e => setDestination(e.target.value)}><option value="">—</option>
               {neighbours.map(c => <option key={c.id} value={c.id}>{cityName(c)}</option>)}</select></label>
             <button className="btn" disabled={!canMove || !destination || busy} onClick={() => active && void command(() => api.marchArmy(active.id, destination), say('March scheduled. Travel time is fixed at departure.', '已安排行軍，時間於出發時確定。'))}>{say('March', '行軍')}</button>
+            <button className="btn btn--primary" disabled={!canMove || !destination || busy} onClick={() => active && void command(() => api.attackArmy(active.id, destination), say('Attack scheduled.', '已安排攻擊。'))}>{say('Attack', '攻擊')}</button>
             <button className="btn" disabled={!canMove || !land || busy} onClick={() => active && land && void command(() => api.disbandArmy(active.id, land.id), say('Soldiers and food returned; leader is available.', '士兵及糧食已歸還，將領可再次編軍。'))}>{say('Disband into this land', '解散並返回本地領地')}</button></>}
           <hr /><button className="btn" onClick={() => onSimulate(shown, field.gates)}>{say('Test this deployment in sandbox', '以此部署進行模擬')}</button>
           {active && <button className="btn" onClick={() => setShowFormation(true)}>{say('View formation', '查看編制')}</button>}

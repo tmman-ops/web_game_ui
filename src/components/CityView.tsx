@@ -130,6 +130,7 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
       </details>
 <button className="btn btn--primary" onClick={() => {
           console.log('Start battle clicked, cityId=', cityId);
+          console.log('Armies in city before trigger:', (field?.armies ?? []).map(a => ({ id: a.id, name: a.name, country: a.countryId, type: a.type, slots: a.slots })));
           api.triggerBattle(cityId)
             .then(r => { console.log('Battle trigger response:', r); })
             .catch(e => { console.error('Battle trigger failed:', e); });

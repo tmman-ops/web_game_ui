@@ -68,8 +68,10 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
   useEffect(() => {
     void reload();
     const id = window.setInterval(() => void reload(), 3000);
-    return () => { window.clearInterval(id); revision.current++; };
-  }, [reload]);
+    const es = api.battleStream(cityId);
+    es.onmessage = (e) => { console.log('Battle event:', e.data); void reload(); };
+    return () => { window.clearInterval(id); es.close(); revision.current++; };
+  }, [reload, cityId]);
 
   async function command(run: () => Promise<CityArmy[]>, message: string) {
     setBusy(true); setFailure(null); setNotice('');
@@ -130,10 +132,9 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
       </details>
 <button className="btn btn--primary" onClick={() => {
           console.log('Start battle clicked, cityId=', cityId);
-          console.log('Armies in city before trigger:', (field?.armies ?? []).map(a => ({ id: a.id, name: a.name, country: a.countryId, type: a.type, slots: a.slots })));
-          api.triggerBattle(cityId)
-            .then(r => { console.log('Battle trigger response:', r); })
-            .catch(e => { console.error('Battle trigger failed:', e); });
+          const armies = (field?.armies ?? []).map(a => displayArmy(a, Date.now()));
+          console.log('Opening battle UI with', armies.length, 'armies');
+          onSimulate(armies, field?.gates ?? []);
         }}>{say('Start battle', '開始戰鬥')}</button>
           {ownedCity && <><label className="field"><span>{say('Connected city', '相連城池')}</span>
             <select className="select" value={destination} onChange={e => setDestination(e.target.value)}><option value="">—</option>

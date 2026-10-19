@@ -538,7 +538,7 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
       node.position.set(c.x, c.y);
       const layout = cityLayout(c);
       const { tier, rx, ry, w, h, top } = layout;
-      const color = colorOf(c);
+      const color = c.battleActive ? 0xe0432a : colorOf(c);
       // Simple tier markers: 100% circle, 150% triangle, 300% square.
       const marker = new Graphics();
       if (tier === 'village') marker.circle(0, 0, w / 2);
@@ -761,6 +761,15 @@ export function WorldMap({ world, colors, selectedId, myCityIds, onSelect, focus
 
   return (
     <div className="world-map">
+      <aside style={{ position: 'absolute', left: 8, top: 8, zIndex: 5, background: '#fff', padding: 8, borderRadius: 4, maxWidth: 200, fontSize: 12 }}>
+        <strong>戰鬥中</strong>
+        {(world.cities.filter(c => c.battleActive) ?? []).map(c => (
+          <div key={c.id} style={{ marginTop: 4 }}>
+            {cityName(c)} · {new Date().toLocaleTimeString()}
+          </div>
+        ))}
+        {world.cities.filter(c => c.battleActive).length === 0 && <div style={{ color: '#888' }}>無</div>}
+      </aside>
       <div
         ref={hostRef}
         className="world-map__canvas"

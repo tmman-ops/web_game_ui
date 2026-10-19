@@ -3,7 +3,7 @@ import type { Country } from './api';
 /** Atlas palette for countries: jade, vermilion, blue, ochre (in that preference order). */
 export const COUNTRY_PALETTE = ['#3f8a68', '#c4553b', '#3e6fa8', '#c8973b'] as const;
 /** Neutral (unowned) cities are plain grey: no hue, whatever the city's productivity tier. */
-export const NEUTRAL_COLOR = '#a2a2a2';
+export const NEUTRAL_COLOR = '#ffffff';
 /** Darker grey used for neutral outlines (instead of the brass castle ring). */
 export const NEUTRAL_RING = '#7c7c7c';
 

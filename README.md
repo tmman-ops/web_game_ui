@@ -8,11 +8,11 @@ Follow the [Windows installation and hosting guide](docs/windows-hosting.md) to 
 
 Implemented: accounts with country choice, English/Traditional Chinese, a connected 200-city map, private 4-column × 5-row (20-plot) lands, offline production, timed concurrent construction, training queues, per-land soldier-tier research, paid timed supply transfers, recruitment, persistent city deployments, friendly marching, an admin balance editor, and an isolated animated combat sandbox.
 
-**Not implemented yet:** authoritative live battles/spectating, hostile marching/conquest, groups/orders, game-controlled AI, kill progression, or season resolution. The sandbox copies city positions but never changes real troops, resources, or ownership. Country choice currently means registering on this independent server, not a central multi-server account.
+Live battles now run on the Java server: hostile arrivals trigger combat, survivors and food are checkpointed, and the final transaction updates ownership, destroyed lands and player kill counts. The city viewer observes that battle and can be closed without stopping it. The sandbox uses the same Java rules engine but never changes real troops, resources, or ownership. Groups/orders, level progression and season resolution remain separate unfinished features.
 
 ## Standalone combat simulator
 
-Run the simulator independently of the main application. Only Node.js is required: no Java server, database, or login. From this repository:
+Run the simulator on a separate port from the main application. Start the Java backend first; the simulator proxies `/api` to port 8080 (override with `API_TARGET`). No game account is required. From this repository:
 
 ```sh
 npm ci

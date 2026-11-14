@@ -1,6 +1,11 @@
 // Typed client for the economy-alpha API (docs/api-contract.md).
 // The server is authoritative; this module never invents or adjusts values.
-import type { Army, ArmySlot, Gate } from './battle/types';
+import type { Army, ArmySlot, Gate, BattleState, BattleEvent, CombatSettings, StepResult } from './battle/types';
+
+export interface LiveBattle {
+  id: number; cityId: string; status: 'RUNNING' | 'DONE'; state: BattleState;
+  roster: Army[]; event: BattleEvent | null; durationMs: number;
+}
 
 export interface CityArmy extends Omit<Army, 'classification'> {
   ownerId: string | null;
@@ -325,12 +330,19 @@ export const api = {
   adminBalance: () => request<BalanceEnvelope>('GET', '/api/admin/balance'),
   publishBalance: (envelope: BalanceEnvelope) => request<BalanceEnvelope>('POST', '/api/admin/balance', envelope),
   battlefield: (cityId: string) => request<Battlefield>('GET', `/api/cities/${encodeURIComponent(cityId)}/battlefield`),
+  battle: (cityId: string) => request<{ battle: LiveBattle | null }>('GET', `/api/cities/${encodeURIComponent(cityId)}/battle`).then(r => r.battle),
   armies: () => request<CityArmy[]>('GET', '/api/armies'),
   formArmy: (formation: Formation) => request<CityArmy[]>('POST', '/api/armies', formation),
   moveArmy: (id: string, x: number, y: number) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/position`, { x, y }),
   marchArmy: (id: string, cityId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/march`, { cityId }),
   attackArmy: (id: string, cityId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/attack`, { cityId }),
-  triggerBattle: (cityId: string) => request<{status: string}>('POST', `/api/admin/cities/${encodeURIComponent(cityId)}/battle`),
+  triggerBattle: (cityId: string) => request<{status: string}>('POST', `/api/cities/${encodeURIComponent(cityId)}/battle`),
+  createSimulation: async (armies: Army[], settings: CombatSettings) => {
+    const session = await api.session();
+    setCsrfToken(session.csrfToken);
+    return request<BattleState>('POST', '/api/simulation/create', { armies, settings });
+  },
+  stepSimulation: (state: BattleState) => request<StepResult>('POST', '/api/simulation/step', { ...state, log: [] }),
   battleStream: (cityId: string) => new EventSource(`/api/cities/${encodeURIComponent(cityId)}/battle/stream`),
   reassignArmy: (armyId: string, username: string) => request('POST', '/api/admin/reassign-army', { armyId, username }),
   disbandArmy: (id: string, landId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/disband`, { landId }),

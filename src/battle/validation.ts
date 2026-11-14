@@ -90,7 +90,7 @@ export function validateSettings(settings: CombatSettings): SettingsIssue[] {
     if (!Number.isFinite(v) || v <= 0) issues.push({ code: 'TIER_HP', tier: i + 1 });
   });
   if (!Number.isFinite(settings.foodPerSoldier) || settings.foodPerSoldier < 0) issues.push({ code: 'FOOD_PER_SOLDIER' });
-  if (!isInt(settings.maxRounds) || settings.maxRounds < 1 || settings.maxRounds > 1000) issues.push({ code: 'MAX_ROUNDS' });
+  if (!isInt(settings.maxRounds) || settings.maxRounds < 1 || settings.maxRounds > 100) issues.push({ code: 'MAX_ROUNDS' });
   if (!settings.defenderCountryId) issues.push({ code: 'DEFENDER_REQUIRED' });
   return issues;
 }

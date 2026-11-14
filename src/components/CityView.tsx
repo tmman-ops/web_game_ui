@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, UNIT_TYPES, type Battlefield, type CityArmy, type Me, type World } from '../api';
+import { api, UNIT_TYPES, type Battlefield, type CityArmy, type Me, type World, type LiveBattle } from '../api';
 import type { Army, ArmySlot, Gate, Tier } from '../battle/types';
 import { BattleGrid } from './BattleGrid';
+import { LiveBattleView } from './LiveBattleView';
 import { useI18n } from '../i18n';
 import { ErrorBlock, Loading, useNow } from './common';
 import '../city.css';
@@ -40,8 +41,10 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
   const [food, setFood] = useState(0);
   const [slots, setSlots] = useState<ArmySlot[]>(Array.from({ length: 5 }, () => ({ tier: 1, count: 0 })));
   const [destination, setDestination] = useState('');
-  const [liveEvents, setLiveEvents] = useState<string[]>([]);
-  const [armyOverrides, setArmyOverrides] = useState<Record<string, {x: number, y: number}>>({});
+  const [battle, setBattle] = useState<LiveBattle | null>(null);
+  const [showBattle, setShowBattle] = useState(true);
+  const battleId = useRef<number | null>(null);
+  const completedId = useRef<number | null>(null);
   const revision = useRef(0);
   const now = useNow(250);
   const city = world.cities.find(c => c.id === cityId)!;
@@ -52,19 +55,28 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
   const leader = available.find(l => l.id === leaderId) ?? available[0];
   const total = slots.reduce((s, v) => s + v.count, 0);
   const active = field?.armies.find(a => a.id === selected);
-  const canMove = active?.ownerId === me?.player.id && !active?.arrivesAt;
+  const canMove = active?.ownerId === me?.player.id && !active?.arrivesAt && field?.mode !== 'BATTLE';
   const neighbours = world.routes.flatMap(r => r.from === cityId ? [r.to] : r.to === cityId ? [r.from] : [])
     .map(id => world.cities.find(c => c.id === id)!).filter(Boolean);
   const countries = [...world.countries, { id: 'neutral', name: 'Neutral', nameZh: '中立', color: '#77736a' }];
-  const shown = (field?.armies ?? []).map(a => { const o = armyOverrides[a.id]; const d = displayArmy(a, now); return o ? { ...d, x: o.x, y: o.y } : d; });
+  const shown = (field?.armies ?? []).map(a => displayArmy(a, now));
   const moving = field?.armies.find(a => a.id === selected && a.arrivesAt && Date.parse(a.arrivesAt) > now && !a.destinationCityId);
+  const receiveBattle = useCallback((next: LiveBattle | null) => {
+    setBattle(previous => {
+      if (previous && (!next || next.id < previous.id)) return previous;
+      if (previous && next?.id === previous.id && ((next.event?.seq ?? 0) < (previous.event?.seq ?? 0)
+        || (previous.status === 'DONE' && next.status !== 'DONE'))) return previous;
+      return next;
+    });
+  }, []);
 
   const reload = useCallback(async () => {
     const n = ++revision.current;
     try {
-      const [next, armies] = await Promise.all([api.battlefield(cityId), me ? api.armies() : Promise.resolve([])]);
+      const [next, armies, latest] = await Promise.all([api.battlefield(cityId), me ? api.armies() : Promise.resolve([]), api.battle(cityId)]);
       if (n !== revision.current) return;
       setField(next); setOwn(armies); setFailure(null);
+      receiveBattle(latest);
     } catch (e) { if (n === revision.current) setFailure(error(e)); }
   }, [cityId, me?.player.id, error]);
   useEffect(() => {
@@ -72,18 +84,17 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
     const id = window.setInterval(() => void reload(), 3000);
     const es = api.battleStream(cityId);
     es.onmessage = (e) => {
-      console.log('Battle event:', e.data);
-      setLiveEvents(prev => [...prev.slice(-20), e.data]);
-      try {
-        const ev = JSON.parse(e.data);
-        if (ev.type === 'move' && ev.attackerId) {
-          setArmyOverrides(prev => ({ ...prev, [ev.attackerId]: { x: (prev[ev.attackerId]?.x ?? 0) + 1, y: prev[ev.attackerId]?.y ?? 0 } }));
-        }
-      } catch {}
-      void reload();
+      receiveBattle(JSON.parse(e.data) as LiveBattle);
     };
     return () => { window.clearInterval(id); es.close(); revision.current++; };
   }, [reload, cityId]);
+  useEffect(() => {
+    if (!battle) return;
+    if (battleId.current !== battle.id) { battleId.current = battle.id; setShowBattle(true); }
+    if (battle.status === 'DONE' && completedId.current !== battle.id) {
+      completedId.current = battle.id; onChanged(); void reload();
+    }
+  }, [battle, onChanged, reload]);
 
   async function command(run: () => Promise<CityArmy[]>, message: string) {
     setBusy(true); setFailure(null); setNotice('');
@@ -101,16 +112,18 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
   }
 
   return <div className="page city-page">
-    <div className="page__head"><div><h1 className="page__title">{cityName(city)} · 25 × 25</h1>
-      <p className="page__sub">{say('Peacetime deployment · positions are saved on the server.', '和平部署 · 位置儲存於伺服器。')}</p></div>
+    <div className="page__head"><div><h1 className="page__title">{cityName(city)}{field && ` · ${field.size} × ${field.size}`}</h1>
+      <p className="page__sub">{say('Deployment and live combat · saved on the server.', '部署與正式戰鬥 · 儲存於伺服器。')}</p></div>
       <button className="btn" onClick={onBack}>{say('World map', '天下地圖')}</button></div>
     <p className="hint">{city.countryId === null
       ? say('Neutral garrison: 6 normal armies, 3 elite, 1 command army. The layout is persistent.', '中立守軍：6 支普通、3 支精銳、1 支統帥軍隊。陣形會保留。')
       : say('Select your army, choose a cell, then Move. Friendly armies may share cells.', '選擇自己的軍隊，點選格子後移動。友軍可重疊。')}</p>
-    <p className="hint">{say('Live wars are not enabled yet. Test this exact deployment in an isolated simulation; it never changes the real city.', '正式戰爭尚未啟用。可複製目前部署進行獨立模擬，不會改變真實城池。')}</p>
+    <p className="hint">{say('Hostile arrivals start a real battle. The sandbox is a separate, isolated test.', '敵軍抵達時開始正式戰鬥。模擬器是獨立測試，不會修改城池。')}</p>
     {failure && <ErrorBlock message={failure} onRetry={() => void reload()} />}
     {notice && <p role="status">{notice}</p>}
-    {!field ? <Loading label={say('Loading city…', '載入城池…')} /> : <>
+    {!field ? <Loading label={say('Loading city…', '載入城池…')} /> : battle && showBattle
+      ? <LiveBattleView battle={battle} countries={countries} gates={field.gates} onClose={() => { setShowBattle(false); void reload(); }} /> : <>
+      {battle && <button className="btn" onClick={() => setShowBattle(true)}>{say('View battle / results', '查看戰鬥／結果')}</button>}
       <div className="city-layout">
         <BattleGrid armies={shown} countries={countries} gates={field.gates} cityName={cityName(city)} selectedArmyId={selected}
           animation={moving ? { seq: 0, kind: 'move', armyId: moving.id, durationMs: 500 } : null}
@@ -142,13 +155,6 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate }: P
           <button className="btn" type="submit">重新分配</button>
         </form>
       </details>
-{liveEvents.length > 0 && <div style={{ fontSize: 12, maxHeight: 120, overflow: 'auto', background: '#f5f5f5', padding: 4, marginBottom: 8 }}>{liveEvents.map((e, i) => <div key={i}>{e}</div>)}</div>}
-        <button className="btn btn--primary" onClick={() => {
-          console.log('Start battle clicked, cityId=', cityId);
-          const armies = (field?.armies ?? []).map(a => displayArmy(a, Date.now()));
-          console.log('Opening battle UI with', armies.length, 'armies');
-          onSimulate(armies, field?.gates ?? []);
-        }}>{say('Start battle', '開始戰鬥')}</button>
           {ownedCity && <><label className="field"><span>{say('Connected city', '相連城池')}</span>
             <select className="select" value={destination} onChange={e => setDestination(e.target.value)}><option value="">—</option>
               {neighbours.map(c => <option key={c.id} value={c.id}>{cityName(c)}</option>)}</select></label>

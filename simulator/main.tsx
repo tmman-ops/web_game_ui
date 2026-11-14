@@ -21,8 +21,8 @@ function Simulator() {
   return <div className="simulator">
     <header className="simulator__header">
       <div><strong>Four Banners</strong><p>{locale === 'en'
-        ? 'Standalone combat simulator · No account or game server required. Reloading clears this simulation.'
-        : '獨立戰鬥模擬器 · 無需帳號或遊戲伺服器。重新載入會清除本次模擬。'}</p></div>
+        ? 'Isolated combat simulator · Shared server battle rules; no account required. Never changes your game.'
+        : '獨立戰鬥模擬器 · 使用正式伺服器的戰鬥規則，無需帳號，不會修改遊戲資料。'}</p></div>
       <button className="btn" onClick={toggleLocale} aria-label={t('lang.toggleLabel')}>{t('lang.toggle')}</button>
     </header>
     <main><BattleSandbox countries={countries} /></main>

@@ -1,14 +1,11 @@
-// Mock combat sandbox: build armies, press Start, and watch the deterministic
-// engine (src/battle/engine.ts) play back with simple animations.
-// Local only — never calls economy/battle APIs, awards kills or spends resources.
+// Isolated simulation: the Java battle engine calculates every turn.
+// This viewer never issues live army commands or persists simulation outcomes.
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  createBattle,
   createDefaultSettings,
   queueReinforcement,
   soldierCapacity,
-  stepBattle,
   totalSoldiers,
 } from '../battle/engine';
 import { useBattleLabels, type BattleLabelKey, type BattleLabels } from '../battle/labels';
@@ -263,6 +260,10 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
 
   const [scenario, setScenario] = useState<Army[]>(() => initialArmies ?? demoScenario(countries));
   const [phase, setPhase] = useState<Phase>('SETUP');
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [requestError, setRequestError] = useState('');
+  const generation = useRef(0);
+  const pendingRequest = useRef<Promise<boolean> | null>(null);
   const [speed, setSpeed] = useState(1);
   const [display, setDisplay] = useState<PlayFrame | null>(null);
   const [log, setLog] = useState<BattleEvent[]>([]);
@@ -307,16 +308,30 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
     }
   };
 
-  const pullEngine = (): boolean => {
+  const pullEngine = (): Promise<boolean> => {
+    if (pendingRequest.current) return pendingRequest.current;
     const b = battleRef.current;
-    if (!b || b.outcome) return false;
-    const r = stepBattle(b);
-    battleRef.current = r.state;
-    const { out, last } = expandFrames(r.frames, lastArmiesRef.current);
-    lastArmiesRef.current = last;
-    queueRef.current.push(...out);
-    syncEngine();
-    return true;
+    if (!b || b.outcome) return Promise.resolve(false);
+    const version = generation.current;
+    setRequestBusy(true);
+    const promise = api.stepSimulation(b).then(r => {
+      if (version !== generation.current) return false;
+      const added = battleRef.current?.pending.filter(a => !b.pending.some(p => p.id === a.id)) ?? [];
+      r.state.pending.push(...added);
+      r.state.log = [...b.log, ...r.state.log];
+      battleRef.current = r.state;
+      const { out, last } = expandFrames(r.frames, lastArmiesRef.current);
+      lastArmiesRef.current = last;
+      queueRef.current.push(...out);
+      syncEngine();
+      setRequestError('');
+      return true;
+    }).finally(() => {
+      if (pendingRequest.current === promise) pendingRequest.current = null;
+      if (version === generation.current) setRequestBusy(false);
+    });
+    pendingRequest.current = promise;
+    return promise;
   };
 
   // Playback loop. Pausing clears the timer and remembers the remaining time of
@@ -329,13 +344,16 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
       dueRef.current = performance.now() + ms;
       timer = window.setTimeout(tick, ms);
     };
-    function tick() {
+    async function tick() {
       if (cancelled) return;
       remainingRef.current = 0;
+      try {
       for (let guard = 0; guard < 10_000; guard++) {
         const frame = queueRef.current.shift();
         if (!frame) {
-          if (!pullEngine()) {
+          const more = await pullEngine();
+          if (cancelled) return;
+          if (!more) {
             setPhase('FINISHED');
             return;
           }
@@ -347,6 +365,9 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
           schedule(ms);
           return;
         }
+      }
+      } catch (e) {
+        if (!cancelled) { setRequestError(String(e)); setPhase('PAUSED'); }
       }
     }
     if (remainingRef.current > 0) schedule(remainingRef.current);
@@ -362,19 +383,15 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
   const defenderId = settingsForm.defenderCountryId;
   const hasBothSides =
     scenario.some((a) => a.countryId === defenderId) && scenario.some((a) => a.countryId !== defenderId);
-  const canStart = phase === 'SETUP' && settingsIssues.length === 0 && hasBothSides;
-  const startServer = async () => {
-    const cityId = prompt('City ID for server battle:');
-    if (!cityId) return;
-    await api.triggerBattle(cityId);
-    const es = api.battleStream(cityId);
-    es.onmessage = (e) => console.log('Server battle:', e.data);
-    setTimeout(() => es.close(), 60000);
-  };
+  const canStart = !requestBusy && phase === 'SETUP' && settingsIssues.length === 0 && hasBothSides;
 
-  function initBattle(): boolean {
+  async function initBattle(): Promise<boolean> {
     if (!canStart) return false;
-    const battle = createBattle(scenario, settingsFromForm(settingsForm));
+    setRequestBusy(true); setRequestError('');
+    let battle: BattleState;
+    try { battle = await api.createSimulation(scenario, settingsFromForm(settingsForm)); }
+    catch (e) { setRequestError(String(e)); return false; }
+    finally { setRequestBusy(false); }
     scenarioAtStartRef.current = scenario.map((a) => ({ ...a, slots: a.slots.map((s) => ({ ...s })) }));
     rosterRef.current = [...scenarioAtStartRef.current];
     battleRef.current = battle;
@@ -387,17 +404,19 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
     return true;
   }
 
-  function start() {
-    if (initBattle()) setPhase('RUNNING');
+  async function start() {
+    if (await initBattle()) setPhase('RUNNING');
   }
 
-  function stepOnce() {
-    if (phase === 'SETUP' && !initBattle()) return;
+  async function stepOnce() {
+    if (requestBusy) return;
+    if (phase === 'SETUP' && !await initBattle()) return;
     if (phase === 'FINISHED') return;
     setPhase('PAUSED');
     remainingRef.current = 0;
     dueRef.current = 0;
-    if (queueRef.current.length === 0) pullEngine();
+    try { if (queueRef.current.length === 0) await pullEngine(); }
+    catch (e) { setRequestError(String(e)); return; }
     // Step through displayed events, not the precomputed whole leader turn.
     let frame: PlayFrame | undefined;
     do {
@@ -408,6 +427,9 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
   }
 
   function reset() {
+    generation.current++;
+    pendingRequest.current = null;
+    setRequestBusy(false); setRequestError('');
     battleRef.current = null;
     queueRef.current = [];
     remainingRef.current = 0;
@@ -511,6 +533,7 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
         <h2 id="bsandbox-title">{L.t('title')}</h2>
         <p className="bsandbox__note">{L.t('disclaimer')}</p>
       </header>
+      {requestError && <p role="alert">{requestError}</p>}
 
       {phase === 'SETUP' && <section className="bpanel bsandbox__presets" aria-label={L.t('presets')}>
         <strong>{L.t('presets')}</strong>
@@ -553,9 +576,6 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
                 {L.t('start')}
               </button>
             )}
-            {phase === 'SETUP' && (
-              <button type="button" className="btn" onClick={startServer}>Server Battle</button>
-            )}
             {phase === 'RUNNING' && (
               <button type="button" className="btn btn--primary" onClick={() => setPhase('PAUSED')}>
                 {L.t('pause')}
@@ -570,7 +590,7 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
               type="button"
               className="btn btn--ghost"
               onClick={stepOnce}
-              disabled={phase === 'FINISHED' || (phase === 'SETUP' && !canStart)}
+              disabled={requestBusy || phase === 'RUNNING' || phase === 'FINISHED' || (phase === 'SETUP' && !canStart)}
             >
               {L.t('step')}
             </button>
@@ -853,7 +873,7 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
                 <input
                   type="number"
                   min={1}
-                  max={1000}
+                  max={100}
                   value={settingsForm.maxRounds}
                   onChange={(e) => setSettingsForm({ ...settingsForm, maxRounds: e.target.value })}
                 />

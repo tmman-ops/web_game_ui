@@ -6,9 +6,9 @@ import { MAX_SLOTS, type Army, type BattleEvent } from '../battle/types';
 type Attack = Extract<BattleEvent, { kind: 'ATTACK' }>;
 
 /** Uses the displayed event snapshot, never the engine's already-computed end of turn. */
-export function AttackViewer({ event, armies, durationMs, paused, isPlaying, onTogglePause }: {
-  event: Attack; armies: readonly Army[]; durationMs: number; paused: boolean;
-  isPlaying: boolean; onTogglePause: () => void;
+export function AttackViewer({ event, armies, durationMs, paused = false, isPlaying = true, onTogglePause, onClose }: {
+  event: Attack; armies: readonly Army[]; durationMs: number; paused?: boolean;
+  isPlaying?: boolean; onTogglePause?: () => void; onClose?: () => void;
 }) {
   const L = useBattleLabels();
   const attacker = armies.find(a => a.id === event.armyId);
@@ -48,8 +48,9 @@ export function AttackViewer({ event, armies, durationMs, paused, isPlaying, onT
 
   return <aside className={`duel${paused ? ' duel--paused' : ''}`} aria-label={L.t('attackViewer')}
     style={{ '--duel-ms': `${durationMs}ms` } as CSSProperties}>
-    <div className="duel__heading"><strong>{L.t('attackViewer')}</strong><span>{L.t('slotStrike', { n: event.slotIndex + 1 })} · {L.t('food')} −{L.num(event.foodSpent)}</span>
-      <button className="btn btn--small" onClick={onTogglePause}>{L.t(isPlaying ? 'pause' : 'resume')}</button></div>
+    <div className="duel__heading"><strong>{L.t('attackViewer')} · {L.t('round')} {event.round}</strong><span>{L.t('slotStrike', { n: event.slotIndex + 1 })} · {L.t('food')} −{L.num(event.foodSpent)}</span>
+      {onTogglePause && <button className="btn btn--small" onClick={onTogglePause}>{L.t(isPlaying ? 'pause' : 'resume')}</button>}
+      {onClose && <button className="btn btn--small" onClick={onClose}>{L.t('close')}</button>}</div>
     <div className="duel__match" key={event.seq}>
       {side(defender, false)}
       <span className="duel__arrow" aria-hidden="true">⟵</span>

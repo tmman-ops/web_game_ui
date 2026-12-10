@@ -34,6 +34,7 @@ import { api } from '../api';
 import { BattleGrid, type BattleAnimation } from './BattleGrid';
 import { AttackViewer } from './AttackViewer';
 import { BattleResults } from './BattleResults';
+import { BattleRoundStats } from './BattleRoundStats';
 
 export interface BattleSandboxProps {
   countries: CountryLike[];
@@ -549,6 +550,7 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
       </section>}
 
       {phase === 'FINISHED' && battleRef.current && <BattleResults roster={rosterRef.current} battle={battleRef.current} countries={countries} />}
+      {battleRef.current && display && <BattleRoundStats roster={rosterRef.current} battle={{ ...battleRef.current, armies: display.armies, log: battleRef.current.log.filter(e => e.seq <= (log.at(-1)?.seq ?? 0)) }} countries={countries} />}
 
       {display?.logEvent?.kind === 'ATTACK' && (phase === 'RUNNING' || phase === 'PAUSED') &&
         <AttackViewer event={display.logEvent} armies={display.armies} durationMs={anim?.durationMs ?? 0}

@@ -188,6 +188,9 @@
 }
 
 .bunit__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   position: absolute;
   left: 50%;
   bottom: -38%;
@@ -205,6 +208,7 @@
   font-size: 7px;
   opacity: 0.8;
 }
+.bunit__flag { width: 11px; height: 11px; flex: none; }
 .bunit__nofood-icon {
   position: absolute;
   right: -18%;

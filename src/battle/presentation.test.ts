@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { createDefaultSettings, soldierCapacity, totalSoldiers } from './presentation';
 import { neutralScenario, quickAttacker } from './scenario';
 import { validateArmyDraft } from './validation';
-import { battleStatistics } from './statistics';
+import { battleStatistics, roundStatistics } from './statistics';
 import type { BattleState } from './types';
 
 it('provides valid neutral presets and five-slot quick attackers', () => {
@@ -36,4 +36,12 @@ it('reports destroyed participants, excludes pending armies and uses server kill
     { countryId: 'red', ownerId: 'Bob', committed: 7, survivors: 0, losses: 7, kills: 0, foodSpent: 0 },
     { countryId: 'blue', ownerId: 'Alice', committed: 1000, survivors: 1000, losses: 0, kills: 7, foodSpent: 200 },
   ]);
+  const attack = state.log[0];
+  const next = { ...state, round: 2, log: [{ ...attack, kills: 4 }, { ...attack, seq: 2, round: 2, kills: 3 }] };
+  const stats = roundStatistics([d, a, pending], next);
+  expect(stats.round).toBe(2);
+  expect(stats.countries.map(r => [r.countryId, r.committed, r.survivors, r.roundKills, r.roundLosses])).toEqual([
+    ['red', 7, 0, 0, 3], ['blue', 1000, 1000, 3, 0],
+  ]);
+  expect(roundStatistics([d, a, pending], { ...next, round: 3, log: [...next.log, { kind: 'ROUND_START', round: 3, seq: 3 }] }).countries.map(r => r.roundKills)).toEqual([0, 0]);
 });

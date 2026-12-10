@@ -118,7 +118,7 @@ export function BattleGrid({
 
   const countryName = (id: string) => L.country(countryById.get(id)) || id;
   const describeArmy = (a: Army) =>
-    `${a.name} (${countryName(a.countryId)}, ${L.troop(a.type)}, ${L.num(totalSoldiers(a))} ${L.t('soldiers')}${
+    a.strengthHidden ? `${a.name} (${countryName(a.countryId)}, ${L.troop(a.type)}, ?)` : `${a.name} (${countryName(a.countryId)}, ${L.troop(a.type)}, ${L.num(totalSoldiers(a))} ${L.t('soldiers')}${
       a.foodDepleted ? `, ${L.t('noFood')}` : ''
     }); ${L.t('slotsShort')}: ${Array.from({ length: 5 }, (_, i) => a.slots[i]?.count ?? 0).join(' / ')}`;
 
@@ -293,7 +293,7 @@ export function BattleGrid({
               disabled={!onSelectArmy}
             >
               <span className="bgrid__swatch" style={{ background: a.color }} />
-              {a.name} · {L.troop(a.type)} · {L.num(totalSoldiers(a))}
+              {a.name} · {L.troop(a.type)} · {a.strengthHidden ? '?' : L.num(totalSoldiers(a))}
             </button>
           ))}
         </div>
@@ -360,7 +360,8 @@ function Unit({ stack, animation, attacker, target, selected }: UnitProps) {
         </div>
       </div>
       <span className="bunit__count">
-        {shortCount(total)}
+        <svg className="bunit__flag" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 11V1" stroke="white" /><path d="M3 1H11L8 4L11 7H3Z" fill={rep.color} stroke="white" strokeWidth=".6" /></svg>
+        {rep.strengthHidden ? '?' : shortCount(total)}
       </span>
       {rep.foodDepleted && <span className="bunit__nofood-icon" />}
       {isTarget && animation?.kills !== undefined && (

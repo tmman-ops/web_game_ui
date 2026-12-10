@@ -49,6 +49,7 @@ export interface Army {
   food: number;
   /** Ordered front → back. Slot 0 is the front slot that receives damage. */
   slots: ArmySlot[];
+  strengthHidden?: boolean;
   classification?: ArmyClassification;
   /** Set by the engine once the army can no longer pay for any attack. */
   foodDepleted?: boolean;

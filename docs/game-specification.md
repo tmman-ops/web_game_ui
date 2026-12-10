@@ -22,8 +22,9 @@ The target is approximately 1,000 players per season, potentially 99% AI-control
 ## 2. World and seasons
 
 - Cities and their connecting routes form a randomly generated map. The UI displays both cities and routes.
-- New worlds contain 100 cities and four countries located near four corners, each with four initial cities.
-- Remaining cities start neutral with defending armies.
+- Worlds contain 150 cities and four countries located near four corners, each with four initial cities. The first map expansion adds 50 neutral cities to existing worlds exactly once, preserving existing cities, ownership, lands and roads, and adding alternate connections.
+- Remaining cities start neutral with 10 regular armies plus 1 command army. Circle cities total 2,000 soldiers (10 × 150 tier 1 + 500 tier 2); triangles total 6,000 (10 × 500 tier 2 + 1,000 tier 3); squares total 15,000 (10 × 1,250 tier 3 + 2,500 tier 4). Every army has five equal slots.
+- Clicking a city opens an illustrated inner-city hub. City outside opens the deployment/live-battle screen; My land opens the player's land in that city or its establishment options. Decorative buildings in the hub do not change the player's actual buildings.
 - A season ends when one country owns every city, or after 30 days, whichever happens first.
 - At the time limit, the country with the most cities wins. Countries tied for the highest city count win together.
 - A country is destroyed immediately when it owns no cities. Its players must join a surviving country; humans choose, while AI is assigned automatically.
@@ -33,13 +34,13 @@ The target is approximately 1,000 players per season, potentially 99% AI-control
 
 | Share of all cities | Productivity multiplier |
 | --- | --- |
-| 50% | 100% |
-| 40% | 150% |
-| 10% | 300% |
+| 102 of 150 | 100% |
+| 32 of 150 | 150% |
+| 16 of 150 | 300% |
 
-All initial cities are 100% cities and count within that category. The 300% cities must be far from the initial cities. Each country should have roughly comparable access to productive cities around its starting area.
+All initial cities and their directly connected neighbours are circles. Each geographic starting region has exactly 8 triangles and 4 squares, regardless of later conquest and ownership. Cross-region roads connect triangle forts; new maps select up to two corridors per region pair, while existing maps retain their roads. Other triangles and squares are shuffled by world seed; squares stay at least 350 map units from starting cities. Existing city positions and ownership are retained when applying this layout.
 
-For the 200-city example, the category counts are 100, 80, and 20. Distance measurement, rounding for other map sizes, and fairness tolerances remain open.
+The current generator targets 150 cities; distributions for other map sizes remain unspecified.
 
 ## 3. Land, resources, and buildings
 
@@ -139,7 +140,7 @@ A counter matchup causes 50% additional damage. Base damage, defence, health, an
 ### Food
 
 - Carried food is deducted from the player's land stock when dispatching; the exact source land must be defined.
-- Each attack consumes food per attacking soldier.
+- Each attack consumes 0.01 food per attacking soldier (100 times less than the previous 1.0). Five slots totalling 500 soldiers consume 5 food if all five attack. Training costs are unchanged. New simulator scenarios use the same default; custom simulator settings remain editable.
 - Food-depleted armies walk toward the nearest edge without attacking, then remain stationary and vulnerable.
 - Food depletion by itself never ends a battle. Reinforcements may still join.
 - The food-depleted-army timing example is one second of focus per army, then the shared round gap: 60 such armies take approximately 70 seconds per round, excluding any additional movement animation. Clarify movement/focus overlap before implementation.
@@ -165,17 +166,19 @@ A counter matchup causes 50% additional damage. Base damage, defence, health, an
 
 - Groups are restricted to one country and may include human and AI players.
 - Group levels increase membership limits based on troop kills.
-- Commanders can control only group members' armies, not every army belonging to their country.
-- Orders are mandatory for human and AI members. Issuing an order automatically schedules eligible armies and prevents conflicting personal orders.
-- An order channel communicates instructions to members. Structured order fields and chat behaviour remain implementation proposals.
+- Alliances are the player groups. Commanders publish objectives for their members, not every army belonging to their country.
+- Orders are advisory. AI members weigh readiness, food, travel and visible opposing strength, then accept, partially contribute or decline with a reason. Human armies remain manually controlled.
+- The order channel supports ASSEMBLE, ATTACK and DEFEND with a target city, arrival deadline and priority from 1 to 5. Publishing replaces the active objective; existing travel cannot be recalled.
 - Assembly orders specify a city and deadline.
 - Coordinated attacks must arrive together so the selected armies enter the same battle round; departure times must account for travel speeds.
 - Armies unable to meet the departure time are excluded rather than delaying the entire attack.
 - Commanders need statistics for the troops they can control. Proposed fields include location, counts by type/tier, carried food, arrival estimates, scheduling state, and exclusion reasons.
 - AI players are controlled by the game server itself, without a human operator or browser session. They autonomously develop land, recruit leaders, train and form armies, and choose attacks or defence when not following group orders.
-- AI players may create groups and serve as group commanders. Their valid orders are mandatory for both human and AI members, with the same authority limits as human commanders.
+- AI players may create alliances and serve as commanders, with the same advisory authority as human commanders. They prioritize threatened friendly cities, then reachable neutral cities.
 - AI obeys the same resource, recruitment, movement, and information rules as humans, with no hidden bonuses.
-- AI must follow group assembly and attack orders when feasible. Exact autonomous strategies and country assignment policy are not yet chosen.
+- Rules run in the game server without paid inference. Strategic selection runs every 30 minutes; readiness reviews and movement scheduling run more frequently. Objectives, responses and assignments persist in PostgreSQL.
+- Initial tuning: 20 members, +10 capacity per 1,000 alliance kills, capped at 100. Eligible armies need at least 500 soldiers and food for three attacks. Attack estimates require 1.15× neutral strength or 1.6× enemy-country strength, with an additional safety margin for incoming hostiles. These are provisional balance values, not immutable game rules.
+- DEFEND sends reinforcements to a friendly city; it does not promise a permanent minimum garrison or automated resupply. Completed movements leave armies stationed at their destination.
 
 ## 9. Loss, rebuilding, and country changes
 

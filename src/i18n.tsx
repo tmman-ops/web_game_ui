@@ -42,9 +42,13 @@ const en = {
   'nav.admin': 'Administration',
   'nav.players': 'Players',
   'nav.ai': 'AI Status',
+  'nav.allianceStatus': 'Alliance status',
+  'nav.alliances': 'Alliances',
+  'nav.reports': 'Battle reports',
 
   'nav.lands': 'My lands',
   'nav.leaders': 'Leaders',
+  'nav.profile': 'My profile',
   'nav.barracks': 'Barracks',
   'nav.label': 'Main navigation',
 
@@ -455,8 +459,12 @@ const zh: Record<MessageKey, string> = {
   'nav.admin': '管理',
   'nav.players': '玩家',
   'nav.ai': 'AI 狀態',
+  'nav.allianceStatus': '聯盟狀態',
+  'nav.alliances': '聯盟',
+  'nav.reports': '戰報',
   'nav.lands': '我的領地',
   'nav.leaders': '將領',
+  'nav.profile': '個人資料',
   'nav.barracks': '兵營',
   'nav.label': '主選單',
 

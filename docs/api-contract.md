@@ -99,11 +99,13 @@ The Admin page covers persisted economy/leader/travel balance numbers, not struc
 
 ## City deployments
 
-- `GET /api/cities/{cityId}/battlefield` → `{cityId,size:20,mode:'PEACE',gates,armies}`. Authenticated players may see every city. Gates identify connected cities and perimeter cells. Neutral cities persist ten formations, split 6 NORMAL / 3 ELITE / 1 COMMAND, retaining the city's existing total soldiers.
+- `GET /api/cities/{cityId}/battlefield` → `{cityId,size:20,mode:'PEACE',gates,armies}`. Authenticated players may see every city. Gates identify connected cities and perimeter cells. Fresh neutral garrisons persist 11 formations: 10 NORMAL and 1 COMMAND, each with five equal slots. Circle/triangle/square totals are 2,000/6,000/15,000; regular tiers are 1/2/3 and command tiers 2/3/4. Battle casualties persist; merely revisiting a city does not replenish its soldiers.
 - `GET /api/armies` → own formations, including in-transit armies.
 - `POST /api/armies` `{landId,leaderId,type,slots:[{tier,count}],food,x,y}` → own formations. Reserve one leader, deduct soldiers/food from owned land, enforce capacity leadership × 20. One type, up to five ordered slots; coordinates 0–19.
 - `POST /api/armies/{id}/position` `{x,y}` → own formations. Own idle army in a friendly city only. Persist movement deadline at 2 cells/second, Manhattan movement, friendly overlap allowed.
 - `POST /api/armies/{id}/march` `{cityId}` → own formations. Directly connected friendly cities only, arrival at the connecting gate. Uses configured troop-type travel time; no leader-speed effect.
+- `POST /api/armies/attack-plan` `{armyIds,cityId}` → `{arrivesAt,departures:[{armyId,departsAt,arrivesAt}]}`. Validates 1–100 distinct owned idle armies in friendly source cities directly connected to the destination. Preview only; shared arrival is now plus the longest troop-type travel duration.
+- `POST /api/armies/attack-batch` uses the same request and response, revalidating and persisting the entire batch atomically. Faster armies depart later; waiting armies remain at their source and their departure is cancelled if admitted to a defensive battle. The confirmed times are recalculated at submission and survive server restarts.
 - `POST /api/armies/{id}/disband` `{landId}` → own formations. Must have arrived; owned land in same city, with room for carried food. Return soldiers and food, free leader.
 
 Formation fields include id, ownerId, leaderId, name, countryId, color, cityId, type, x/y, attack/speed/leadership, food, slots, classification, destinationCityId, targetX/Y, departsAt, arrivesAt. Due arrival is derived on reads and materialized on the next mutation. Empty slots are omitted. Neutral layout is generated once, not randomized on each visit.

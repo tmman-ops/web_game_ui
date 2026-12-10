@@ -1,6 +1,6 @@
 // Validation for sandbox army / settings forms. Framework-free so it can be tested.
 
-import { soldierCapacity, totalSoldiers } from './engine';
+import { soldierCapacity, totalSoldiers } from './presentation';
 import { GRID_SIZE, MAX_SLOTS, type Army, type ArmySlot, type CombatSettings, type TroopType } from './types';
 
 export const MAX_COUNTRIES = 2;

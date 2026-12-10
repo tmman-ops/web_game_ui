@@ -7,7 +7,7 @@ import {
   queueReinforcement,
   soldierCapacity,
   totalSoldiers,
-} from '../battle/engine';
+} from '../battle/presentation';
 import { useBattleLabels, type BattleLabelKey, type BattleLabels } from '../battle/labels';
 import { DEFAULT_GATES, demoScenario, neutralScenario, quickAttacker } from '../battle/scenario';
 import {
@@ -471,7 +471,7 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
       speed: draft.speed,
       leadership: draft.leadership,
       food: draft.food,
-      slots: draft.slots.filter((s) => s.count > 0),
+      slots: draft.slots,
     };
     namesRef.current.set(id, army.name);
     if (phase === 'SETUP') setScenario((s) => [...s, army]);
@@ -491,7 +491,7 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
   const attackerCountry = countryById.get(scenario.find(a => a.countryId !== defenderId)?.countryId ?? '')
     ?? countries.find(c => c.id !== defenderId && c.id !== 'neutral');
 
-  function loadNeutral(percent: 100 | 150 | 400) {
+  function loadNeutral(percent: 100 | 150 | 300) {
     if (phase !== 'SETUP' || !attackerCountry) return;
     const country = attackerCountry.id === 'neutral' ? countries.find(c => c.id !== 'neutral')! : attackerCountry;
     setScenario([...neutralScenario(percent), quickAttacker(country, 'INFANTRY', `quick-${idCounter.current++}`, form.ownerId.trim() || 'Player 1')]);
@@ -538,7 +538,7 @@ export function BattleSandbox({ countries, initialArmies, gates: gatesProp }: Ba
       {phase === 'SETUP' && <section className="bpanel bsandbox__presets" aria-label={L.t('presets')}>
         <strong>{L.t('presets')}</strong>
         <div className="bsandbox__preset-buttons">
-          {([100, 150, 400] as const).map(n => <button className="btn" key={n}
+          {([100, 150, 300] as const).map(n => <button className="btn" key={n}
             disabled={!countryById.has('neutral') || !attackerCountry} onClick={() => loadNeutral(n)}>{L.t('neutralPreset', { n })}</button>)}
         </div>
         <p className="hint">{L.t('presetHint')}</p>

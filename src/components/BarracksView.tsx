@@ -27,6 +27,8 @@ const MAX_COUNT = 1000;
 const COUNTERS: Record<string, string> = { INFANTRY: 'ARCHER', CAVALRY: 'INFANTRY', ARCHER: 'CAVALRY' };
 
 interface Props {
+  trainingType?: string;
+  hidePicker?: boolean;
   me: Me | null;
   catalog: Catalog | null;
   cities: Map<string, City>;
@@ -46,10 +48,10 @@ function rulesOf(catalog: Catalog): CatalogRules | null {
   return (catalog as Partial<Catalog>).rules ?? null;
 }
 
-export function BarracksView({ me, catalog, cities, land, onSelectLand, act, busy, onOpenWorld, onOpenLands, onJobDue }: Props) {
-  const { t, td, num, duration } = useI18n();
+export function BarracksView({ me, catalog, cities, land, onSelectLand, act, busy, onOpenWorld, onOpenLands, onJobDue, trainingType, hidePicker }: Props) {
+  const { t, td, num, duration, cityName } = useI18n();
   const now = useNow();
-  const [pick, setPick] = useState<{ type: string; tier: number }>({ type: 'INFANTRY', tier: 1 });
+  const [pick, setPick] = useState<{ type: string; tier: number }>({ type: trainingType ?? 'INFANTRY', tier: 1 });
 
   if (!me || !catalog) return <div className="page"><Loading label={t('common.loading')} /></div>;
   if (!land) {
@@ -85,12 +87,12 @@ export function BarracksView({ me, catalog, cities, land, onSelectLand, act, bus
     <div className="page">
       <div className="page__head">
         <div>
-          <h1 className="page__title">{t('barracks.title')}</h1>
+          <h1 className="page__title">{cityName(cities.get(land.cityId))} · {trainingType ? td(`building.${unitFor(trainingType, 1)?.building}`) : t('barracks.title')}</h1>
           <p className="page__sub">
             <span className="page__sub-note">{t('alpha.reserve')}</span>
           </p>
         </div>
-        <LandPicker lands={me.lands} cities={cities} selectedId={land.id} onSelect={onSelectLand} max={null} />
+        {!hidePicker && <LandPicker lands={me.lands} cities={cities} selectedId={land.id} onSelect={onSelectLand} max={null} />}
       </div>
       <ResearchStrip catalog={catalog} land={land} jobs={jobs} now={now} tiers={tiers} onOpenLands={onOpenLands} onJobDue={onJobDue} />
       <div className="barracks-layout">
@@ -104,7 +106,7 @@ export function BarracksView({ me, catalog, cities, land, onSelectLand, act, bus
               </span>
             ))}
           </div>
-          {UNIT_TYPES.map((type) => {
+          {UNIT_TYPES.filter(type => !trainingType || trainingType === type).map((type) => {
             const building = unitFor(type, 1)?.building ?? '';
             const level = building ? highestLevel(land, building) : 0;
             return (

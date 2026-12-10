@@ -8,7 +8,7 @@ import type { BattleSide, CountryLike, Gate, TroopType } from './types';
 const en = {
   title: 'Mock combat sandbox',
   presets: 'Testing scenarios',
-  presetHint: 'Replaces deployment: 6 normal + 3 elite + 1 command. 1,500 / 2,250 / 6,000 defenders. Sandbox values only, not live city balance.',
+  presetHint: '10 regular armies + 1 command army, five equal slots each. Circle / triangle / square: 2,000 / 6,000 / 15,000 defenders, matching live cities.',
   neutralPreset: 'Neutral city {n}%',
   quickAdd: 'Add {type}',
   quickHint: 'One click: 1,000 tier-2 soldiers, five equal slots, 20,000 food. Uses the attacking country and the player below.',
@@ -148,7 +148,7 @@ export type BattleLabelKey = keyof typeof en;
 const zh: Record<BattleLabelKey, string> = {
   title: '模擬戰鬥沙盒',
   presets: '測試情境',
-  presetHint: '取代目前部署：6 支普通、3 支精銳、1 支統帥。守軍共 1,500／2,250／6,000 人。僅供模擬，並非正式城池設定。',
+  presetHint: '10 支普通軍隊加 1 支統帥軍隊，每支均分為五格。圓形／三角形／方形城池：2,000／6,000／15,000 名守軍，與正式城池相同。',
   neutralPreset: '中立城池 {n}%',
   quickAdd: '新增{type}',
   quickHint: '一鍵新增：1,000 名二階士兵、五個均分兵位、20,000 糧食。使用進攻國家與下方玩家。',

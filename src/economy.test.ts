@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Catalog, CatalogBuilding, CatalogRules, CatalogUnit, Land } from './api';
 import {
+  attackRounds,
   buildCost,
   canTrainTier,
   cooldownRemaining,
@@ -15,6 +16,14 @@ import {
   soldierCapacity,
   trainCost,
 } from './economy';
+
+it('estimates full attack rounds using every soldier and the published food cost', () => {
+  expect(attackRounds(1499, 500, 1)).toBe(2);
+  expect(attackRounds(1500, 500, 1)).toBe(3);
+  expect(attackRounds(1500, 500, 2)).toBe(1);
+  expect(attackRounds(0, 500, 0)).toBe(Infinity);
+  expect(attackRounds(100, 0, 1)).toBeNull();
+});
 
 const farm: CatalogBuilding = {
   type: 'FARM',
@@ -139,5 +148,13 @@ describe('economy contract helpers', () => {
     expect(maxAffordable(archerT3.cost, { money: 100, wood: 13, iron: 100, food: 100 }, 1000)).toBe(3);
     expect(cooldownRemaining('2026-01-01T00:01:00Z', Date.parse('2026-01-01T00:00:00Z'))).toBe(60);
     expect(cooldownRemaining(null, 0)).toBe(0);
+  });
+
+  it('rounds fractional soldier prices once per batch and matches affordability', () => {
+    const unit = { ...archerT3, cost: { money: 0.2, wood: 0.6, iron: 0.4, food: 1 } };
+    expect(trainCost(unit, 1)).toEqual({ money: 1, wood: 1, iron: 1, food: 1 });
+    expect(trainCost(unit, 3)).toEqual({ money: 1, wood: 2, iron: 2, food: 3 });
+    expect(trainCost(unit, 5)).toEqual({ money: 1, wood: 3, iron: 2, food: 5 });
+    expect(maxAffordable(unit.cost, { money: 10, wood: 2, iron: 10, food: 10 }, 1000)).toBe(3);
   });
 });

@@ -30,10 +30,10 @@ export function AttackViewer({ event, armies, durationMs, paused = false, isPlay
           // Mirror the defending formation, not its combat slot identities.
           const i = attacking ? position : MAX_SLOTS - 1 - position;
           const slot = army.slots[i];
-          const active = attacking ? i === event.slotIndex : i === 0;
+          const active = attacking ? i === event.slotIndex : i === (event.targetSlotIndex ?? 0);
           return <li key={i} data-slot={i + 1} data-active={active} className={`duel__slot${active ? ' is-active' : ''}${!slot ? ' is-empty' : ''}`}>
             <span className="duel__slot-number">{L.t('slot', { n: i + 1 })}</span>
-            {slot ? <>
+            {slot && (slot.count > 0 || active) ? <>
               <SoldierPortrait type={army.type} tier={slot.tier} color={army.color} attacking={attacking && active} />
               <strong className="duel__number">
                 {!attacking && active ? <><span className="duel__before">{L.num(slot.count + event.kills)}</span><span className="duel__after">{L.num(slot.count)}</span></> : L.num(slot.count)}

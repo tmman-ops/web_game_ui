@@ -8,9 +8,9 @@ Status: working design checklist as of 2026-10-10. Nothing marked TBD or propose
 | --- | --- |
 | Resources | Wood, iron, food, money; no bricks |
 | Season duration | Maximum 30 days |
-| New world | 100 cities, 4 countries, 4 initial cities per country |
+| New world | 150 cities, 4 countries, 4 initial cities per country |
 | Season population target | Approximately 1,000 players, potentially 99% AI |
-| City productivity distribution | 50% at 100%; 40% at 150%; 10% at 300% |
+| City productivity distribution | 102 circles at 100%; 32 triangles at 150%; 16 squares at 300%; each starting region has 8 triangles and 4 squares; initial neighbours are circles and cross-region roads are guarded by triangles |
 | Initial city productivity | 100% |
 | Land ownership cap | 15 per player |
 | Land dimensions | 4 columns × 5 rows (20 plots), one building per cell |

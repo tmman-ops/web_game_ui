@@ -7,6 +7,7 @@ import { availableFor, buildCost, militaryMaxLevel, productionPerHour, shortfall
 import { multiplierPercent } from '../theme';
 import { CostList, EmptyState, FeedbackLine, LandPicker, Loading, MissingText, resourceLabelKey, useFeedback, useNow } from './common';
 import { COLS, LandBoard } from './LandBoard';
+import { BarracksView } from './BarracksView';
 import {
   buildJobFor,
   estimatedBuildSeconds,
@@ -27,6 +28,7 @@ interface Props {
   catalog: Catalog | null;
   cities: Map<string, City>;
   land: Land | null;
+  hidePicker?: boolean;
   onSelectLand: (id: string) => void;
   act: (command: () => Promise<Me>) => Promise<ActionResult>;
   busy: boolean;
@@ -42,9 +44,10 @@ function rulesOf(catalog: Catalog): CatalogRules | null {
   return (catalog as Partial<Catalog>).rules ?? null;
 }
 
-export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, onOpenWorld, routes, onJobDue }: Props) {
-  const { t, cityName } = useI18n();
+export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, onOpenWorld, routes, onJobDue, hidePicker }: Props) {
+  const { t, cityName, locale } = useI18n();
   const [slot, setSlot] = useState<number | null>(null);
+  const [trainingType, setTrainingType] = useState<string | null>(null);
   const jobs = jobsOf(me);
   const pending = useMemo(() => {
     const map = new Map<number, number>();
@@ -54,6 +57,7 @@ export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, 
 
   useEffect(() => {
     setSlot(null);
+    setTrainingType(null);
   }, [land?.id]);
 
   if (!me || !catalog) return <div className="page"><Loading label={t('common.loading')} /></div>;
@@ -89,12 +93,18 @@ export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, 
             <span className="page__sub-note">{t('alpha.timed')}</span>
           </p>
         </div>
-        <LandPicker lands={me.lands} cities={cities} selectedId={land.id} onSelect={onSelectLand} max={catalog.maxLands} />
+        {!hidePicker && <LandPicker lands={me.lands} cities={cities} selectedId={land.id} onSelect={onSelectLand} max={catalog.maxLands} />}
       </div>
       <div className="lands-layout">
         <div className="lands-main">
           <div className="board-frame">
-            <LandBoard land={land} cityLabel={cityName(city)} selectedSlot={slot} onSelect={setSlot} pending={pending} />
+            <LandBoard land={land} cityLabel={cityName(city)} selectedSlot={slot} onSelect={slot => {
+              setSlot(slot);
+              const building = land.buildings.find(b => b.slot === slot);
+              const unit = catalog.units.find(u => u.building === building?.type);
+              if (unit) setTrainingType(unit.type);
+              else if (building?.type === TECHNOLOGY) setTrainingType('');
+            }} pending={pending} />
           </div>
           <LandSummary land={land} />
           <JobsSection me={me} landId={land.id} cities={cities} onDue={onJobDue} />
@@ -108,6 +118,10 @@ export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, 
           )}
         </aside>
       </div>
+      {trainingType !== null && <dialog className="city-work-dialog" aria-label={locale === 'en' ? 'City training' : '城內練兵'} ref={el => { if (el && !el.open) el.showModal(); }} onCancel={() => setTrainingType(null)}>
+        <button className="btn" onClick={() => setTrainingType(null)}>{locale === 'en' ? 'Close · Building upgrades' : '關閉 · 升級建築'}</button>
+        <BarracksView key={`${land.id}-${trainingType}`} me={me} catalog={catalog} cities={cities} land={land} trainingType={trainingType || undefined} onSelectLand={onSelectLand} act={act} busy={busy} onOpenWorld={onOpenWorld} onOpenLands={() => setTrainingType(null)} onJobDue={onJobDue} hidePicker />
+      </dialog>}
     </div>
   );
 }

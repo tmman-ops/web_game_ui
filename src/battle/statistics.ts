@@ -1,4 +1,4 @@
-import { totalSoldiers } from './engine';
+import { totalSoldiers } from './presentation';
 import type { Army, BattleState } from './types';
 
 export interface BattleStatistics {

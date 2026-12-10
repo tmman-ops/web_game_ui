@@ -22,7 +22,7 @@ export function CostList({ cost, available, compact = false }: { cost: Cost; ava
           <li key={k} className={short ? 'is-short' : undefined} title={t(resourceLabelKey(k))}>
             <ResourceIcon kind={k} size={14} />
             <span className="sr-only">{t(resourceLabelKey(k))}</span>
-            <span className="num">{num(Math.ceil(cost[k]))}</span>
+            <span className="num">{num(cost[k], 2)}</span>
           </li>
         );
       })}

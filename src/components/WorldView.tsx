@@ -5,6 +5,7 @@ import { CityEmblem, UiIcon } from '../art/icons';
 import { multiplierPercent, NEUTRAL_COLOR } from '../theme';
 import { CostList, ErrorBlock, FeedbackLine, Loading, useFeedback } from './common';
 import type { ActionResult } from '../useGame';
+import { TroopMovements } from './TroopMovements';
 
 type Filter = 'all' | 'friendly' | 'mine' | 'prime';
 
@@ -51,6 +52,7 @@ export function WorldView(props: Props) {
   return (
     <div className="world-view">
       <div className="world-view__map">
+        {props.me && props.authenticated && <TroopMovements me={props.me} world={world} onOpenCity={onSelect} />}
         <Suspense fallback={<div className="world-map world-map--loading"><Loading label={t('world.loading')} /></div>}>
           <WorldMap world={world} colors={colors} selectedId={selectedId} myCityIds={myCityIds} onSelect={onSelect} focus={focus} />
         </Suspense>

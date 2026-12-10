@@ -139,6 +139,7 @@ export type BattleEvent =
       targetId: string;
       targetType: TroopType;
       targetTier: Tier;
+      targetSlotIndex?: number;
       from: GridCell;
       to: GridCell;
       distance: number;

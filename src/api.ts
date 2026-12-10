@@ -18,8 +18,9 @@ export interface CityArmy extends Omit<Army, 'classification'> {
   departsAt: string | null;
   arrivesAt: string | null;
 }
-export interface Battlefield { cityId: string; size: number; mode: string; gates: Gate[]; armies: CityArmy[] }
+export interface Battlefield { cityId: string; size: number; mode: string; gates: Gate[]; armies: CityArmy[]; foodPerSoldier: number }
 export interface Formation { landId: string; leaderId: string; type: string; slots: ArmySlot[]; food: number; x: number; y: number }
+export interface AttackPlan { arrivesAt: string; departures: { armyId: string; departsAt: string; arrivesAt: string }[] }
 
 export interface SessionUser {
   id: string;
@@ -202,6 +203,8 @@ export interface Leader {
   attackGrowth: number;
   speedGrowth: number;
   leadershipGrowth: number;
+  kills: number;
+  nextLevelKills: number;
 }
 
 export interface Player {
@@ -211,6 +214,16 @@ export interface Player {
   money: number;
   level: number;
   kills: number;
+  nextLevelKills: number;
+  dailyMoney: number;
+}
+
+export interface BattleReport {
+  battleId: number; cityId: string; endedAt: string; read: boolean; won: boolean;
+  winnerCountryId: string; reason: string; rounds: number; kills: number; levelBefore: number; levelAfter: number;
+  countries: { countryId: string; soldiers: number; survivors: number; losses: number; kills: number }[];
+  armies: { armyId: string; name: string; type: string; soldiers: number; survivors: number; losses: number;
+    kills: number; foodUsed: number; levelBefore: number; levelAfter: number }[];
 }
 
 export type JobKind = 'BUILD' | 'TRAIN' | 'TRANSFER' | 'INVENT';
@@ -317,6 +330,8 @@ export const api = {
   world: () => request<World>('GET', '/api/world'),
   catalog: () => request<Catalog>('GET', '/api/catalog'),
   me: () => request<Me>('GET', '/api/me'),
+  reports: (before = 0) => request<BattleReport[]>('GET', `/api/reports?before=${before}`),
+  readReport: (id: number) => request('POST', `/api/reports/${id}/read`),
   establishLand: (cityId: string) => request<Me>('POST', '/api/lands', { cityId }),
   build: (landId: string, slot: number, type: string) =>
     request<Me>('POST', `/api/lands/${encodeURIComponent(landId)}/build`, { slot, type }),
@@ -336,6 +351,8 @@ export const api = {
   moveArmy: (id: string, x: number, y: number) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/position`, { x, y }),
   marchArmy: (id: string, cityId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/march`, { cityId }),
   attackArmy: (id: string, cityId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/attack`, { cityId }),
+  planAttack: (armyIds: string[], cityId: string) => request<AttackPlan>('POST', '/api/armies/attack-plan', { armyIds, cityId }),
+  batchAttack: (armyIds: string[], cityId: string) => request<AttackPlan>('POST', '/api/armies/attack-batch', { armyIds, cityId }),
   triggerBattle: (cityId: string) => request<{status: string}>('POST', `/api/cities/${encodeURIComponent(cityId)}/battle`),
   createSimulation: async (armies: Army[], settings: CombatSettings) => {
     const session = await api.session();

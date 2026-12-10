@@ -1,6 +1,6 @@
 // Default gates and demo scenario for the sandbox. Pure data helpers.
 
-import { CITY_CENTER, GRID_SIZE, TROOP_TYPES, type Army, type CountryLike, type Gate, type TroopType } from './types';
+import { CITY_CENTER, GRID_SIZE, TROOP_TYPES, type Army, type CountryLike, type Gate, type TroopType, type Tier } from './types';
 
 const LAST = GRID_SIZE - 1;
 
@@ -118,18 +118,19 @@ export function demoScenario(countries: readonly CountryLike[]): Army[] {
   return armies.map(a => ({ ...a, ownerId: a.countryId === def.id ? 'Defender 1' : 'Player 1' }));
 }
 
-/** Repeatable sandbox fixtures, not live city balance: 6 normal / 3 elite / 1 command. */
-export function neutralScenario(percent: 100 | 150 | 400): Army[] {
-  const positions = [[6, 4], [14, 3], [18, 8], [4, 14], [13, 18], [18, 16], [8, 9], [14, 12], [9, 16], [10, 8]];
+/** Repeatable formations matching live neutral-city tiers; positions are sandbox-only. */
+export function neutralScenario(percent: 100 | 150 | 300): Army[] {
+  const positions = [[6, 4], [14, 3], [18, 8], [4, 14], [13, 18], [18, 16], [8, 9], [14, 12], [9, 16], [10, 8], [10, 5]];
+  const tier = percent === 300 ? 3 : percent === 150 ? 2 : 1;
   return positions.map(([x, y], i) => {
-    const weight = i < 6 ? 1 : i < 9 ? 2 : 3;
-    const count = percent * weight;
+    const command = i === 10;
+    const count = command ? (tier === 3 ? 2500 : tier === 2 ? 1000 : 500) : (tier === 3 ? 1250 : tier === 2 ? 500 : 150);
     return {
-      id: `neutral-${i}`, name: `Neutral ${i < 6 ? 'Normal' : i < 9 ? 'Elite' : 'Command'} ${i + 1}`,
+      id: `neutral-${i}`, name: `Neutral ${command ? 'Command' : 'Normal'} ${i + 1}`,
       countryId: 'neutral', color: '#77736a', type: TROOP_TYPES[i % 3], x, y,
-      classification: 'NEUTRAL', attack: 50 + (weight - 1) * 15, speed: 50 + (weight - 1) * 15,
+      classification: 'NEUTRAL', attack: command ? 80 : 50, speed: command ? 80 : 50,
       leadership: Math.max(50, Math.ceil(count / 20)), food: count * 20,
-      slots: [{ tier: i < 6 ? 1 : i < 9 ? 3 : 4, count }],
+      slots: Array.from({ length: 5 }, () => ({ tier: (command ? tier + 1 : tier) as Tier, count: count / 5 })),
     };
   });
 }

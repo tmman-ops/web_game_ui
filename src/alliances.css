@@ -1,0 +1,28 @@
+.alliances-page { max-width: 1320px; }
+.alliances-layout { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 20px; margin: 24px 0; }
+.alliance-card { background: var(--surface, #fffcf4); border: 1px solid var(--border, #d9d2bc); border-radius: 16px; padding: 24px; min-width: 0; }
+.alliance-card h2 { margin: 0 0 20px; font-size: 19px; }
+.alliance-list { display: grid; gap: 10px; margin-bottom: 24px; }
+.alliance-list button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 6px; white-space: normal; }
+.alliance-heading, .alliance-objective, .alliance-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.alliance-heading h2 { margin: 0; }
+.alliance-heading { margin-bottom: 16px; }
+.alliance-actions { justify-content: flex-start; margin-top: 20px; }
+.alliance-table { overflow-x: auto; }
+.alliance-table table { border-collapse: collapse; width: 100%; text-align: left; }
+.alliance-table th, .alliance-table td { padding: 12px 10px; border-bottom: 1px solid #ded8c7; white-space: nowrap; }
+.alliance-table thead { color: #726a56; font-size: 12px; }
+.alliance-order-form { display: grid; grid-template-columns: 1fr 1.5fr 1.5fr .7fr; gap: 16px; align-items: end; padding-bottom: 24px; border-bottom: 1px solid #ded8c7; margin-bottom: 24px; }
+.alliance-order-form .hint { grid-column: 2 / -1; margin: 0; }
+.alliance-objective { background: #eee8d8; border-radius: 10px; padding: 18px; }
+.alliance-objective p { margin-bottom: 0; }
+.alliance-responses { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 20px 0; }
+.alliance-response { padding: 16px; border: 1px solid #ded8c7; border-radius: 12px; }
+.alliance-response p { margin: 10px 0 0; }
+.alliance-status { border-radius: 999px; padding: 4px 8px; font-size: 11px; background: #e4e9e0; color: #345238; }
+.alliance-status--partial { background: #f4e7ba; color: #695018; }
+.alliance-status--declined { background: #f3dcd6; color: #853e30; }
+.alliance-orders details { padding-top: 12px; overflow-wrap: anywhere; }
+.alliance-orders li { margin: 10px 0; }
+@media (max-width: 850px) { .alliances-layout { grid-template-columns: 1fr; } .alliance-order-form { grid-template-columns: 1fr 1fr; } .alliance-order-form .hint { grid-column: 1 / -1; } }
+@media (max-width: 480px) { .alliance-card { padding: 16px; } .alliance-order-form { grid-template-columns: 1fr; } .alliance-responses { grid-template-columns: 1fr; } }

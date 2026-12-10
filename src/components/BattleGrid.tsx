@@ -3,7 +3,7 @@
 // Used by the mock combat sandbox and intended for the real city idle view.
 
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { totalSoldiers } from '../battle/engine';
+import { totalSoldiers } from '../battle/presentation';
 import { useBattleLabels } from '../battle/labels';
 import { DEFAULT_GATES } from '../battle/scenario';
 import { ChibiSoldier, CityIcon, GateIcon } from '../battle/sprites';

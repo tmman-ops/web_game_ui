@@ -5,6 +5,12 @@ import { RESOURCE_KEYS } from './api';
 
 export const ZERO_COST: Cost = { money: 0, wood: 0, iron: 0, food: 0 };
 
+/** Full five-slot attack rounds at current strength; losses and target availability can change this. */
+export function attackRounds(food: number, soldiers: number, foodPerSoldier: number): number | null {
+  if (soldiers <= 0) return null;
+  return foodPerSoldier === 0 ? Infinity : Math.floor(food / (soldiers * foodPerSoldier));
+}
+
 export function scaleCost(cost: Cost, factor: number): Cost {
   return {
     money: cost.money * factor,
@@ -19,9 +25,13 @@ export function buildCost(building: CatalogBuilding, targetLevel: number): Cost 
   return scaleCost(building.cost, targetLevel);
 }
 
-/** Training cost: per-soldier cost × count. */
+/** Round up each resource once for the complete training batch. */
 export function trainCost(unit: CatalogUnit, count: number): Cost {
-  return scaleCost(unit.cost, count);
+  const total = scaleCost(unit.cost, count);
+  return {
+    money: Math.ceil(total.money - 1e-9), wood: Math.ceil(total.wood - 1e-9),
+    iron: Math.ceil(total.iron - 1e-9), food: Math.ceil(total.food - 1e-9),
+  };
 }
 
 /** Money is player-wide; wood, iron and food belong to the land being spent from. */

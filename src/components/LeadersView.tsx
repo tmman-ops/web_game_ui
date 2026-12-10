@@ -13,19 +13,18 @@ interface Props {
   cities: Map<string, City>;
   act: (command: () => Promise<Me>) => Promise<ActionResult>;
   busy: boolean;
+  recruitCityId?: string;
 }
 
-export function LeadersView({ me, catalog, cities, act, busy }: Props) {
-  const { t, num, cityName, duration, error, leaderName } = useI18n();
+export function LeadersView({ me, catalog, cities, act, busy, recruitCityId }: Props) {
+  const { t, num, cityName, duration, error, leaderName, locale } = useI18n();
   const [feedback, setFeedback] = useFeedback();
   const now = useNow();
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
   const recruitCities = useMemo(() => {
     if (!me) return [];
-    return me.lands
-      .map((l) => cities.get(l.cityId))
-      .filter((c): c is City => !!c && c.countryId === me.player.countryId);
-  }, [me, cities]);
+    return [...cities.values()].filter(c => c.id === recruitCityId && c.countryId === me.player.countryId);
+  }, [me, cities, recruitCityId]);
   const [cityId, setCityId] = useState<string>('');
   useEffect(() => {
     if (!recruitCities.some((c) => c.id === cityId)) setCityId(recruitCities[0]?.id ?? '');
@@ -66,7 +65,7 @@ export function LeadersView({ me, catalog, cities, act, busy }: Props) {
     <div className="page">
       <div className="page__head">
         <div>
-          <h1 className="page__title">{t('leaders.title')}</h1>
+          <h1 className="page__title">{recruitCityId ? (locale === 'en' ? 'Tavern · Recruit a leader' : '酒館 · 招募將領') : (locale === 'en' ? 'My profile' : '個人資料')}</h1>
           <p className="page__sub">
             <span className="count-tag">{t('leaders.count', { count: me.leaders.length, max: catalog.maxLeaders })}</span>
             <span className="page__sub-note">{t('alpha.leaders')}</span>
@@ -74,7 +73,12 @@ export function LeadersView({ me, catalog, cities, act, busy }: Props) {
         </div>
       </div>
 
-      <section className="recruit-panel" aria-labelledby="recruit-title">
+      {!recruitCityId && <section className="city-formation"><h2>{me.player.username} · {locale === 'en' ? 'Level' : '等級'} {me.player.level}</h2>
+        <p>{locale === 'en' ? 'Total kills / next level' : '累計擊殺／下級門檻'}: {num(me.player.kills)} / {num(me.player.nextLevelKills)}</p>
+        <p>{locale === 'en' ? 'Daily money' : '每日金錢'}: {num(me.player.dailyMoney)} · {locale === 'en' ? 'Lands' : '領地'}: {me.lands.length}</p>
+        <p>{locale === 'en' ? 'Recruit leaders at a friendly city’s tavern.' : '可於友方城池的酒館招募將領。'}</p>
+      </section>}
+      {recruitCityId && <section className="recruit-panel" aria-labelledby="recruit-title">
         <div className="recruit-panel__seal" aria-hidden="true">
           <span>募</span>
         </div>
@@ -115,9 +119,9 @@ export function LeadersView({ me, catalog, cities, act, busy }: Props) {
           </p>
           <FeedbackLine feedback={feedback} onDismiss={() => setFeedback(null)} />
         </div>
-      </section>
+      </section>}
 
-      {sorted.length === 0 ? (
+      {!recruitCityId && (sorted.length === 0 ? (
         <EmptyState title={t('leaders.empty')}>{t('leaders.emptyHint')}</EmptyState>
       ) : (
         <ul className="leader-grid">
@@ -125,7 +129,7 @@ export function LeadersView({ me, catalog, cities, act, busy }: Props) {
             <LeaderCard key={l.id} leader={l} isNew={newIds.has(l.id)} />
           ))}
         </ul>
-      )}
+      ))}
     </div>
   );
 }
@@ -161,6 +165,10 @@ function LeaderCard({ leader, isNew }: { leader: Leader; isNew: boolean }) {
         <span className="leader-card__level">{t('leaders.level', { level: leader.level })}</span>
         {isNew && <span className="tag tag--new">{t('leaders.new')}</span>}
       </div>
+      <p className="hint" style={{ padding: '0 16px' }}>
+        {locale === 'en' ? 'Kills / next level' : '擊殺／下級門檻'}: {num(leader.kills)} / {num(leader.nextLevelKills)}
+        <br />{locale === 'en' ? 'All three abilities grow on level-up. Fractional growth accumulates across levels.' : '升級時三項能力均會成長，小數成長會跨等級累計。'}
+      </p>
       <dl className="leader-stats">
         {stats.map((s) => (
           <div key={s.key} className="leader-stat">

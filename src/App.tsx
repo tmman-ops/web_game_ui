@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import type { Land } from './api';
+import { api, type Land } from './api';
 import { useI18n } from './i18n';
 import { useGame } from './useGame';
 import { countryColors } from './theme';
@@ -9,24 +9,28 @@ import { Sidebar, TopBar, type View } from './components/Shell';
 import { WorldView } from './components/WorldView';
 import { LandsView } from './components/LandsView';
 import { LeadersView } from './components/LeadersView';
-import { BarracksView } from './components/BarracksView';
 import { ErrorBlock, Loading } from './components/common';
 import { AdminView } from './components/AdminView';
 import { BattleSandbox } from './components/BattleSandbox';
 import { PlayersView } from './components/PlayersView';
 import { AiStatusView } from './components/AiStatusView';
+import { AlliancesView } from './components/AlliancesView';
 import { CityView } from './components/CityView';
+import { ReportsView } from './components/ReportsView';
 import type { Army, Gate } from './battle/types';
 
-const VIEWS: View[] = ['world', 'lands', 'leaders', 'barracks', 'city', 'sandbox', 'admin', 'players', 'ai'];
+const VIEWS: View[] = ['world', 'lands', 'profile', 'barracks', 'city', 'sandbox', 'admin', 'players', 'ai', 'alliances', 'reports', 'allianceStatus'];
 
 function viewFromHash(): View {
   const h = window.location.hash.replace(/^#\/?/, '');
+  if (h === 'leaders') return 'profile';
+  if (h === 'barracks') return 'lands';
   return (VIEWS as string[]).includes(h) ? (h as View) : 'world';
 }
 
 export function App() {
-  const { t, error } = useI18n();
+  const { t, error, locale } = useI18n();
+  const [landError, setLandError] = useState('');
   const game = useGame();
   const { session, world, me, catalog } = game;
   const [view, setViewState] = useState<View>(viewFromHash);
@@ -143,11 +147,26 @@ export function App() {
           </div>
         ) : view === 'admin' ? (
           <AdminView onPublished={game.refreshNow} />
+        ) : view === 'alliances' ? (
+          <AlliancesView me={me} world={world} />
+        ) : view === 'allianceStatus' && session.user?.admin ? (
+          <AlliancesView key="admin" me={me} world={world} admin />
+        ) : view === 'reports' ? (
+          <ReportsView me={me} world={world} />
         ) : view === 'sandbox' ? (
           <BattleSandbox key={scenario?.key ?? 'demo'} countries={[...(world?.countries ?? []), { id: 'neutral', name: 'Neutral', nameZh: '中立', color: '#77736a' }]}
             initialArmies={scenario?.armies} gates={scenario?.gates} />
         ) : view === 'city' && cityId && world ? (
           <CityView key={cityId} cityId={cityId} world={world} me={me} onChanged={game.refreshNow} onBack={() => setView('world')}
+            tavernContent={<LeadersView me={me} catalog={catalog} cities={cities} act={game.act} busy={game.busy} recruitCityId={cityId} />}
+            landContent={landByCity.has(cityId) ? <LandsView me={me} hidePicker catalog={catalog} cities={cities} land={landByCity.get(cityId)!} routes={world.routes} onJobDue={game.refreshNow} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} /> : <section className="city-formation">
+              <p>{locale === 'en' ? 'You do not own land in this city.' : '你在此城池尚無領地。'}</p>
+              {landError && <p role="alert">{landError}</p>}
+              {me?.player.countryId === cities.get(cityId)?.countryId && <button className="btn btn--primary" disabled={game.busy} onClick={async () => {
+                setLandError(''); const result = await game.act(() => api.establishLand(cityId));
+                if (!result.ok) setLandError(error(result.error));
+              }}>{t('city.establish')}</button>}
+            </section>}
             onSimulate={(armies, gates) => { setScenario({ armies, gates, key: Date.now() }); setView('sandbox'); }} />
         ) : view === 'world' || view === 'city' ? (
           <WorldView
@@ -163,7 +182,8 @@ export function App() {
             onOpenCity={() => authenticated ? setView('city') : signIn()}
             onManageLand={(id) => {
               setLandId(id);
-              setView('lands');
+              setCityId(me?.lands.find(l => l.id === id)?.cityId ?? null);
+              setView('city');
             }}
             act={game.act}
             busy={game.busy}
@@ -176,10 +196,10 @@ export function App() {
           <PlayersView myCountry={me?.player.countryId ?? null} isAdmin={session?.user?.admin} />
         ) : view === 'lands' ? (
           <LandsView me={me} catalog={catalog} cities={cities} land={land} routes={world?.routes} onJobDue={game.refreshNow} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
-        ) : view === 'leaders' ? (
+        ) : view === 'profile' ? (
           <LeadersView me={me} catalog={catalog} cities={cities} act={game.act} busy={game.busy} />
         ) : (
-          <BarracksView me={me} catalog={catalog} cities={cities} land={land} onJobDue={game.refreshNow} onOpenLands={() => setView('lands')} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
+          <LandsView me={me} catalog={catalog} cities={cities} land={land} routes={world?.routes} onJobDue={game.refreshNow} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
         )}
         {authenticated && !catalog && game.catalogError && view !== 'world' ? (
           <div className="page">

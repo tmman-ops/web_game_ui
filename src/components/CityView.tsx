@@ -46,6 +46,7 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
   const [selected, setSelected] = useState<string | null>(null);
   const [showFormation, setShowFormation] = useState(false);
   const [forming, setForming] = useState(false);
+  const [editing, setEditing] = useState<CityArmy | null>(null);
   const [target, setTarget] = useState({ x: 12, y: 12 });
   const [landId, setLandId] = useState('');
   const [leaderId, setLeaderId] = useState('');
@@ -70,16 +71,21 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
   const tab = !ownedCity && selectedTab !== 'field' ? 'field' : selectedTab;
   const cityLands = me?.lands.filter(l => l.cityId === cityId) ?? [];
   const land = cityLands.find(l => l.id === landId) ?? cityLands[0];
-  const available = me?.leaders.filter(l => !own.some(a => a.leaderId === l.id)) ?? [];
+  const available = me?.leaders.filter(l => editing ? l.id === editing.leaderId : !own.some(a => a.leaderId === l.id)) ?? [];
   const leader = available.find(l => l.id === leaderId) ?? available[0];
+  const capacity = (editing?.leadership ?? leader?.leadership ?? 0) * 20;
+  const stockCount = (troopType: string, tier: Tier) =>
+    (land?.soldiers.filter(s => s.type === troopType && s.tier === tier).reduce((n,s) => n+s.count,0) ?? 0)
+    + (editing?.type === troopType ? editing.slots.filter(s => s.tier === tier).reduce((n,s) => n+s.count,0) : 0);
   const total = slots.reduce((s, v) => s + v.count, 0);
   const eligible = own.filter(a => a.cityId === cityId && !a.arrivesAt && ownedCity && field?.mode !== 'BATTLE');
   const chosenIds = attackIds.filter(id => eligible.some(a => a.id === id));
   const attackKey = chosenIds.join(',');
   const placementMax = placement ? Math.max(0, Math.min(
-    (land?.soldiers.filter(s => s.type === type && s.tier === placement.tier).reduce((n,s) => n+s.count,0) ?? 0)
+    100000,
+    stockCount(type, placement.tier)
       - slots.reduce((n,s,i) => n+(i !== placement.slot && s.tier === placement.tier ? s.count : 0),0),
-    (leader?.leadership ?? 0)*20 - slots.reduce((n,s,i) => n+(i !== placement.slot ? s.count : 0),0))) : 0;
+    capacity - slots.reduce((n,s,i) => n+(i !== placement.slot ? s.count : 0),0))) : 0;
   const active = field?.armies.find(a => a.id === selected);
   const canMove = active?.ownerId === me?.player.id && !active?.arrivesAt && field?.mode !== 'BATTLE';
   const neighbours = world.routes.flatMap(r => r.from === cityId ? [r.to] : r.to === cityId ? [r.from] : [])
@@ -144,8 +150,22 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
   function form(e: FormEvent) {
     e.preventDefault();
     if (!land || !leader) return;
-    void command(async () => { const result = await api.formArmy({ landId: land.id, leaderId: leader.id, type, slots, food, ...target }); setSlots(slots.map(s => ({...s,count:0}))); setForming(false); return result; },
-      say('Army formed from your reserves.', '已從預備隊編成軍隊。'));
+    void command(async () => {
+      const result = editing
+        ? await api.supplyArmy(editing.id, { landId: land.id, slots, food })
+        : await api.formArmy({ landId: land.id, leaderId: leader.id, type, slots, food, ...target });
+      setSlots(slots.map(s => ({...s,count:0}))); setForming(false); setEditing(null); return result;
+    }, editing ? say('Army supplies updated.', '已更新軍隊士兵及糧食。') : say('Army formed from your reserves.', '已從預備隊編成軍隊。'));
+  }
+
+  function selectArmy(id: string) {
+    setSelected(id);
+    const army = field?.armies.find(a => a.id === id);
+    if (!army || army.ownerId !== me?.player.id || !ownedCity || army.arrivesAt || field?.mode === 'BATTLE') return;
+    if (!land) { setNotice(say('You need your own land in this city to exchange soldiers and food.', '需要在本城擁有領地，才能調整士兵及糧食。')); return; }
+    setEditing(army); setType(army.type); setLeaderId(army.leaderId ?? ''); setFood(army.food); setReserveTier(1);
+    setSlots(Array.from({length:5}, (_,i) => ({ ...(army.slots[i] ?? {tier:1 as Tier,count:0}) })));
+    setPlacement(null); setFailure(null); setForming(true);
   }
 
   return <div className="page city-page">
@@ -172,7 +192,7 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
       <div className="city-layout">
         <BattleGrid armies={shown} countries={countries} gates={field.gates} cityName={cityName(city)} selectedArmyId={selected}
           animation={moving ? { seq: 0, kind: 'move', armyId: moving.id, durationMs: 500 } : null}
-          onSelectArmy={setSelected} highlightCells={[target]} onCellClick={cell => setTarget(cell)} />
+          onSelectArmy={selectArmy} highlightCells={[target]} onCellClick={cell => setTarget(cell)} />
         {ownedCity && <aside className="city-controls">
           <h2>{say('Deployment', '部署')}</h2>
           <p>{say('Selected cell', '選擇位置')}: ({target.x}, {target.y})</p>
@@ -223,19 +243,20 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
             <button className="btn" disabled={!canMove || !land || busy} onClick={() => active && land && void command(() => api.disbandArmy(active.id, land.id), say('Soldiers and food returned; leader is available.', '士兵及糧食已歸還，將領可再次編軍。'))}>{say('Disband into this land', '解散並返回本地領地')}</button></>}
           <hr /><button className="btn" onClick={() => onSimulate(shown, field.gates)}>{say('Test this deployment in sandbox', '以此部署進行模擬')}</button>
           {active && <button className="btn" onClick={() => setShowFormation(true)}>{say('View formation', '查看編制')}</button>}
+          {active?.ownerId === me?.player.id && <button className="btn" disabled={!canMove || !land || busy} onClick={() => active && selectArmy(active.id)}>{say('Edit soldiers and food', '調整士兵及糧食')}</button>}
           <p className="hint">{say('Add an opposing army in the sandbox, then Start. Existing positions stay unchanged.', '在模擬中加入敵軍後開始。既有位置維持不變。')}</p>
         </aside>}
       </div>
-      {ownedCity && me && <button className="btn btn--primary city-open" onClick={() => setForming(true)}>{say('Form army', '編成軍隊')}</button>}
-      {ownedCity && me && forming && <dialog className="city-work-dialog" aria-label={say('Form army', '編成軍隊')} ref={el=>{if(el&&!el.open)el.showModal();}} onCancel={()=>setForming(false)}><form onSubmit={form}>
+      {ownedCity && me && <button className="btn btn--primary city-open" onClick={() => {setEditing(null);setSlots(Array.from({length:5},()=>({tier:1,count:0})));setFood(0);setPlacement(null);setForming(true);}}>{say('Form army', '編成軍隊')}</button>}
+      {ownedCity && me && forming && <dialog className="city-work-dialog" aria-label={editing ? say('Edit army', '調整軍隊') : say('Form army', '編成軍隊')} ref={el=>{if(el&&!el.open)el.showModal();}} onCancel={()=>setForming(false)}><form onSubmit={form}>
         <button type="button" className="btn" onClick={()=>setForming(false)}>{say('Close', '關閉')}</button>
-        <h2>{say('Form an army from your reserves', '從預備隊編成軍隊')}</h2>
-        <p className="hint">{say('Recruit a leader and finish training first. Soldiers and carried food leave this land when you form the army.', '請先招募將領並完成訓練。編成時會從此領地扣除士兵及攜帶糧食。')}</p>
+        <h2>{editing ? `${say('Edit army', '調整軍隊')} · ${editing.name}` : say('Form an army from your reserves', '從預備隊編成軍隊')}</h2>
+        <p className="hint">{editing ? say('Exchange soldiers and food with your land here. The icons include this army’s existing soldiers. Leader, troop type and position stay unchanged; nothing changes until you save.', '與本城領地交換士兵及糧食。圖示數量包含本軍現有士兵。將領、兵種及位置不變；儲存前不會扣除任何資源。') : say('Recruit a leader and finish training first. Soldiers and carried food leave this land when you form the army.', '請先招募將領並完成訓練。編成時會從此領地扣除士兵及攜帶糧食。')}</p>
         {failure && <p role="alert">{failure}</p>}
         <div className="reserve-icons">{UNIT_TYPES.flatMap(troopType => ([1,2,3,4] as Tier[]).map(tier => {
-          const count=land?.soldiers.filter(s => s.type===troopType && s.tier===tier).reduce((n,s)=>n+s.count,0) ?? 0;
+          const count=stockCount(troopType,tier);
           const remaining=count-(type===troopType ? slots.filter(s=>s.tier===tier).reduce((n,s)=>n+s.count,0) : 0);
-          const enabled=count>0 && (total===0 || type===troopType);
+          const enabled=count>0 && (editing ? editing.type===troopType : total===0 || type===troopType);
           return <div className="reserve-icon" key={`${troopType}-${tier}`}>
             <button type="button" className="btn" disabled={!enabled} draggable={enabled} aria-label={`${td(`unit.${troopType}`)} T${tier}: ${count}`} aria-pressed={type===troopType && reserveTier===tier} onClick={()=>{setType(troopType);setReserveTier(tier);}} onDragStart={e=>e.dataTransfer.setData('text/plain',`${troopType}:${tier}`)}>
               <SoldierPortrait type={troopType} tier={tier} size={62} color={world.countries.find(c=>c.id===me.player.countryId)?.color} />
@@ -245,13 +266,13 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
         <div className="city-fields">
           <label className="field"><span>{say('Land', '領地')}</span><select className="select" value={land?.id ?? ''} onChange={e => { setLandId(e.target.value); setSlots(slots.map(s => ({...s,count:0}))); setPlacement(null); }}>
             {!land && <option value="">—</option>}{cityLands.map(l => <option key={l.id} value={l.id}>{cityName(city)} · {l.id.slice(0, 6)}</option>)}</select></label>
-          <label className="field"><span>{say('Available leader', '可用將領')}</span><select className="select" value={leader?.id ?? ''} onChange={e => setLeaderId(e.target.value)}>
+          <label className="field"><span>{say('Available leader', '可用將領')}</span><select className="select" disabled={!!editing} value={leader?.id ?? ''} onChange={e => setLeaderId(e.target.value)}>
             {!leader && <option value="">—</option>}{available.map(l => <option key={l.id} value={l.id}>{zh ? l.nameZh : l.name} · {l.leadership * 20}</option>)}</select></label>
-          <label className="field"><span>{say('Carried food', '攜帶糧食')}</span><input className="input" type="number" min="0" max={land?.food ?? 0} value={food} onChange={e => setFood(Number(e.target.value))} required /></label>
+          <label className="field"><span>{say('Carried food', '攜帶糧食')}</span><input className="input" type="number" min="0" step={editing ? 'any' : 1} max={(land?.food ?? 0)+(editing?.food ?? 0)} value={food} onChange={e => setFood(Number(e.target.value))} required /></label>
         </div>
         <p>{say('Your reserves in this city', '你在本城的預備兵')}: {cityLands.reduce((n,l) => n+l.soldiers.reduce((n,s) => n+s.count,0),0).toLocaleString()} · {say('Deployed soldiers', '已部署士兵')}: {own.filter(a => a.cityId === cityId && (!a.destinationCityId || (a.departsAt && Date.parse(a.departsAt)>now))).reduce((n,a) => n+a.slots.reduce((n,s) => n+s.count,0),0).toLocaleString()}</p>
-        <p className="hint">{say('Drag a soldier icon to a slot, then choose a count. Or select an icon and click a slot. Each army uses one troop type; empty its slots before switching types.', '拖曳士兵圖示至兵格，再輸入數量。也可先選圖示再點兵格。每支軍隊只使用一種兵種，切換前請清空兵格。')}</p>
-        <div className="city-slots">{slots.map((slot,i)=><button type="button" className="btn formation-slot" key={i} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault(); const [nextType,rawTier]=e.dataTransfer.getData('text/plain').split(':'); const tier=Number(rawTier); if (UNIT_TYPES.some(t=>t===nextType) && [1,2,3,4].includes(tier) && (total===0 || type===nextType)) {setType(nextType);setReserveTier(tier as Tier);setPlacement({slot:i,tier:tier as Tier,count:0});}}} onClick={()=>setPlacement({slot:i,tier:slot.count?slot.tier:reserveTier,count:slot.count})}>
+        <p className="hint">{say('Drag a soldier icon to a slot, then choose a count. Or select an icon and click a slot. Set a slot to zero to return its soldiers.', '拖曳士兵圖示至兵格，再輸入數量。也可先選圖示再點兵格。將數量設為零即可退回該格士兵。')}</p>
+        <div className="city-slots">{slots.map((slot,i)=><button type="button" className="btn formation-slot" key={i} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault(); const [nextType,rawTier]=e.dataTransfer.getData('text/plain').split(':'); const tier=Number(rawTier); if (UNIT_TYPES.some(t=>t===nextType) && [1,2,3,4].includes(tier) && (editing ? nextType===editing.type : total===0 || type===nextType)) {setType(nextType);setReserveTier(tier as Tier);setPlacement({slot:i,tier:tier as Tier,count:0});}}} onClick={()=>setPlacement({slot:i,tier:slot.count?slot.tier:reserveTier,count:slot.count})}>
           <strong>{say('Slot', '兵格')} {i+1}</strong>{slot.count>0 && <SoldierPortrait type={type} tier={slot.tier} size={62} color={world.countries.find(c=>c.id===me.player.countryId)?.color} />}<span>{slot.count ? `T${slot.tier} · ${slot.count.toLocaleString()}` : say('Drop soldiers here', '拖放士兵至此')}</span>
         </button>)}</div>
         {placement && <dialog className="placement-dialog" ref={el=>{if(el&&!el.open)el.showModal();}} onCancel={e=>{e.stopPropagation();setPlacement(null);}} aria-label={say('Place soldiers', '放置士兵')}><div>
@@ -261,9 +282,9 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
           <button type="button" className="btn btn--primary" disabled={!Number.isInteger(placement.count)||placement.count<0||placement.count>placementMax} onClick={()=>{setSlots(v=>v.map((s,i)=>i===placement.slot?{tier:placement.tier,count:placement.count}:s));setPlacement(null);}}>{say('Place soldiers', '放置士兵')}</button>
           <button type="button" className="btn" onClick={()=>setPlacement(null)}>{say('Cancel', '取消')}</button>
         </div></dialog>}
-        <p>{total} / {leader ? leader.leadership * 20 : 0} · {say('Spawn at selected cell', '部署於選擇格子')} ({target.x}, {target.y})</p>
+        <p>{total} / {capacity} · {editing ? say('Current position', '目前位置') : say('Spawn at selected cell', '部署於選擇格子')} ({editing?.x ?? target.x}, {editing?.y ?? target.y})</p>
         <p className="hint">{say('Estimated full attack rounds', '預計完整攻擊回合')}: {foodEstimate(food, total)}</p>
-        <button className="btn btn--primary" disabled={busy || !land || !leader || total <= 0 || total > leader.leadership * 20}>{say('Form army', '編成軍隊')}</button>
+        <button className="btn btn--primary" disabled={busy || !land || !leader || total <= 0 || total > capacity}>{editing ? say('Save army', '儲存軍隊') : say('Form army', '編成軍隊')}</button>
       </form></dialog>}
       {own.some(a => a.destinationCityId) && <section className="city-formation"><h2>{say('Your marching armies', '行軍中軍隊')}</h2>
         {own.filter(a => a.destinationCityId).map(a => <p key={a.id}>{a.name} → {cityName(world.cities.find(c => c.id === a.destinationCityId))} · {say('Departs', '出發')} {a.departsAt && new Date(a.departsAt).toLocaleTimeString()} · {say('Arrives', '抵達')} {a.arrivesAt && new Date(a.arrivesAt).toLocaleTimeString()}</p>)}

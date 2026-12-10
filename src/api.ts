@@ -348,6 +348,8 @@ export const api = {
   battle: (cityId: string) => request<{ battle: LiveBattle | null }>('GET', `/api/cities/${encodeURIComponent(cityId)}/battle`).then(r => r.battle),
   armies: () => request<CityArmy[]>('GET', '/api/armies'),
   formArmy: (formation: Formation) => request<CityArmy[]>('POST', '/api/armies', formation),
+  supplyArmy: (id: string, supplies: { landId: string; slots: ArmySlot[]; food: number }) =>
+    request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/supplies`, supplies),
   moveArmy: (id: string, x: number, y: number) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/position`, { x, y }),
   marchArmy: (id: string, cityId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/march`, { cityId }),
   attackArmy: (id: string, cityId: string) => request<CityArmy[]>('POST', `/api/armies/${encodeURIComponent(id)}/attack`, { cityId }),

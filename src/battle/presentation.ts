@@ -3,7 +3,7 @@ import type { Army, BattleState, CombatSettings } from './types';
 
 export function createDefaultSettings(defenderCountryId: string): CombatSettings {
   return {
-    defenderCountryId, tierAttack: [4, 6, 9, 13], tierHp: [20, 28, 38, 50],
+    defenderCountryId, tierAttack: [4, 6, 9, 13], tierHp: [40, 56, 76, 100],
     foodPerSoldier: .01, counterBonus: .5, attackBaseline: 50, maxRounds: 100,
     movement: { INFANTRY: 3, CAVALRY: 6, ARCHER: 3 },
     range: { INFANTRY: 1, CAVALRY: 1, ARCHER: 2 },

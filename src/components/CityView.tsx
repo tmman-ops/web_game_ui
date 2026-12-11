@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { api, UNIT_TYPES, type Battlefield, type CityArmy, type Me, type World, type LiveBattle, type AttackPlan } from '../api';
+import { api, request, UNIT_TYPES, type Battlefield, type CityArmy, type Me, type World, type LiveBattle, type AttackPlan } from '../api';
 import type { Army, ArmySlot, Gate, Tier } from '../battle/types';
 import { BattleGrid } from './BattleGrid';
 import { LiveBattleView } from './LiveBattleView';
+import { BattleRoundStats } from './BattleRoundStats';
 import { useI18n } from '../i18n';
 import { ErrorBlock, Loading, useNow } from './common';
 import '../city.css';
 import { attackRounds } from '../economy';
 import { CityInterior } from './CityInterior';
 import { SoldierPortrait } from '../art/SoldierPortrait';
+import { CityDispatch } from './CityDispatch';
+import { CityDefenseView } from './CityDefenseView';
+import type { CityDefense } from '../api';
 
 interface Props {
   cityId: string; world: World; me: Me | null; onChanged: () => void; onBack: () => void;
@@ -33,7 +37,8 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
   const zh = locale !== 'en';
   const say = (en: string, cn: string) => zh ? cn : en;
   const [field, setField] = useState<Battlefield | null>(null);
-  const [selectedTab, setTab] = useState<'inner' | 'field' | 'land' | 'tavern'>('inner');
+  const [selectedTab, setTab] = useState<'inner' | 'field' | 'land' | 'tavern' | 'defense'>('inner');
+  const [defense, setDefense] = useState<CityDefense | null>(null);
   const foodEstimate = (food: number, soldiers: number) => {
     if (!field) return '—';
     const rounds = attackRounds(food, soldiers, field.foodPerSoldier);
@@ -64,7 +69,6 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
   const battleId = useRef<number | null>(null);
   const completedId = useRef<number | null>(null);
   const revision = useRef(0);
-  const streamConnected = useRef(false);
   const now = useNow(250);
   const city = world.cities.find(c => c.id === cityId)!;
   const ownedCity = city.countryId !== null && city.countryId === me?.player.countryId;
@@ -114,22 +118,21 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
   const reload = useCallback(async () => {
     const n = ++revision.current;
     try {
-      const [next, armies, latest] = await Promise.all([api.battlefield(cityId), me ? api.armies() : Promise.resolve([]), api.battle(cityId)]);
+      const [next, armies, latest, cityDefense] = await Promise.all([api.battlefield(cityId), me ? api.armies() : Promise.resolve([]), api.battle(cityId), api.cityDefense(cityId)]);
       if (n !== revision.current) return;
       setField(next); setOwn(armies); setFailure(null);
-      if (!streamConnected.current) receiveBattle(latest);
+      setDefense(cityDefense);
+      receiveBattle(latest);
     } catch (e) { if (n === revision.current) setFailure(error(e)); }
   }, [cityId, me?.player.id, error]);
   useEffect(() => {
     void reload();
     const id = window.setInterval(() => void reload(), 3000);
     const es = api.battleStream(cityId);
-    es.onopen = () => { streamConnected.current = true; };
-    es.onerror = () => { streamConnected.current = false; };
     es.onmessage = (e) => {
       receiveBattle(JSON.parse(e.data) as LiveBattle);
     };
-    return () => { window.clearInterval(id); es.close(); streamConnected.current = false; revision.current++; };
+    return () => { window.clearInterval(id); es.close(); revision.current++; };
   }, [reload, cityId]);
   useEffect(() => {
     if (!battle) return;
@@ -172,22 +175,25 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
     <div className="page__head"><div><h1 className="page__title">{cityName(city)}{tab === 'field' && field && ` · ${field.size} × ${field.size}`}</h1>
       <p className="page__sub">{ownedCity ? say('City interior, your land and the battlefield.', '城內、領地與城外戰場。') : say('City outside and the battlefield.', '城外與戰場。')}</p></div>
       <button className="btn" onClick={onBack}>{say('World map', '天下地圖')}</button></div>
+    {me && <CityDispatch key={cityId} cityId={cityId} countryId={me.player.countryId} armies={own} world={world} onChanged={() => { void reload(); onChanged(); }} />}
+    {defense && <p className="alpha-pill">{say('City defense level', '城防等級')} {defense.level} · {say('Defender attack', '守方攻擊')} +{defense.attackPercent}% · {say('Defense', '防禦')} +{defense.defensePercent}%{city.countryId === null && say(' · Neutral cities remain level 1', ' · 中立城池固定為 1 級')}</p>}
     <div className="city-tabs" aria-label={say('City sections', '城池功能')}>
       {ownedCity && <button className={`btn${tab === 'inner' ? ' btn--primary' : ''}`} aria-pressed={tab === 'inner'} onClick={() => setTab('inner')}>{say('City inside', '城內')}</button>}
       <button className={`btn${tab === 'field' ? ' btn--primary' : ''}`} aria-pressed={tab === 'field'} onClick={() => setTab('field')}>{say('City outside', '城外')}{city.battleActive ? ' 🔥' : ''}</button>
       {ownedCity && <button className={`btn${tab === 'land' ? ' btn--primary' : ''}`} aria-pressed={tab === 'land'} onClick={() => setTab('land')}>{say('My land', '我的領地')}</button>}
       {ownedCity && <button className={`btn${tab === 'tavern' ? ' btn--primary' : ''}`} aria-pressed={tab === 'tavern'} onClick={() => setTab('tavern')}>{say('Tavern', '酒館')}</button>}
     </div>
-    {tab === 'inner' ? <CityInterior city={city} world={world} hasLand={cityLands.length > 0} onOutside={() => setTab('field')} onLand={() => setTab('land')} onTavern={() => setTab('tavern')} /> : tab === 'land' ? landContent : tab === 'tavern' ? tavernContent : <>
+    {tab === 'inner' ? <CityInterior city={city} world={world} hasLand={cityLands.length > 0} defenseLevel={defense?.level} onOutside={() => setTab('field')} onLand={() => setTab('land')} onTavern={() => setTab('tavern')} onDefense={() => setTab('defense')} /> : tab === 'defense' ? defense && me && <CityDefenseView key={cityId} cityId={cityId} defense={defense} money={me.player.money} onChanged={() => { void reload(); onChanged(); }} /> : tab === 'land' ? landContent : tab === 'tavern' ? tavernContent : <>
     <p className="hint">{city.countryId === null
       ? say('Neutral garrison: 10 regular armies + 1 command army, each with five equal slots. The layout is persistent.', '中立守軍：10 支普通軍隊加 1 支統帥軍隊，每支均分為五格。陣形會保留。')
       : ownedCity ? say('Select your army, choose a cell, then Move. Friendly armies may share cells.', '選擇自己的軍隊，點選格子後移動。友軍可重疊。')
-      : say('Enemy city: observation only. Deploy and send armies from a friendly city.', '敵方城池：僅供觀察。請從友方城池部署及派遣軍隊。')}</p>
+      : say('Enemy city: observe the battlefield or send troops from a connected friendly city.', '敵方城池：可觀察戰場，或從相連友城派兵進攻。')}</p>
     <p className="hint">{say('Hostile arrivals start a real battle. The sandbox is a separate, isolated test.', '敵軍抵達時開始正式戰鬥。模擬器是獨立測試，不會修改城池。')}</p>
     {failure && <ErrorBlock message={failure} onRetry={() => void reload()} />}
     {notice && <p role="status">{notice}</p>}
+    {battle && <BattleRoundStats roster={battle.roster} battle={battle.state} countries={countries} />}
     {!field ? <Loading label={say('Loading city…', '載入城池…')} /> : battle?.status === 'RUNNING' && showBattle
-      ? <LiveBattleView battle={battle} countries={countries} gates={field.gates} onClose={() => { setShowBattle(false); void reload(); }} /> : <>
+      ? <LiveBattleView battle={battle} countries={countries} gates={field.gates} viewerPlayerId={me?.player.id} onClose={() => { setShowBattle(false); void reload(); }} /> : <>
       {battle?.status === 'RUNNING' && <button className="btn" onClick={() => setShowBattle(true)}>{say('View live battle', '查看即時戰鬥')}</button>}
       <div className="city-layout">
         <BattleGrid armies={shown} countries={countries} gates={field.gates} cityName={cityName(city)} selectedArmyId={selected}
@@ -244,6 +250,10 @@ export function CityView({ cityId, world, me, onChanged, onBack, onSimulate, lan
           <hr /><button className="btn" onClick={() => onSimulate(shown, field.gates)}>{say('Test this deployment in sandbox', '以此部署進行模擬')}</button>
           {active && <button className="btn" onClick={() => setShowFormation(true)}>{say('View formation', '查看編制')}</button>}
           {active?.ownerId === me?.player.id && <button className="btn" disabled={!canMove || !land || busy} onClick={() => active && selectArmy(active.id)}>{say('Edit soldiers and food', '調整士兵及糧食')}</button>}
+          {active?.ownerId===me?.player.id && canMove && <form onSubmit={e=>{
+            e.preventDefault();const data=new FormData(e.currentTarget);
+            void command(()=>request<CityArmy[]>('POST',`/api/armies/${active.id}/transfer-food`,{targetId:data.get('targetId'),amount:Number(data.get('amount'))}),say('Food transferred.','已轉移糧食。'));
+          }}><h3>{say('Transfer food','軍隊互送糧食')}</h3><label className="field">{say('Receiving army','接收軍隊')}<select className="select" name="targetId" required><option value="">—</option>{own.filter(a=>a.id!==active.id&&a.cityId===cityId&&!a.arrivesAt).map(a=><option key={a.id} value={a.id}>{locale==='en'?a.name:a.nameZh??a.name} · {a.food}</option>)}</select></label><label className="field">{say('Amount','數量')}<input className="input" name="amount" type="number" min="1" max={Math.floor(active.food)} required /></label><button className="btn" disabled={busy}>{say('Transfer','轉移')}</button></form>}
           <p className="hint">{say('Add an opposing army in the sandbox, then Start. Existing positions stay unchanged.', '在模擬中加入敵軍後開始。既有位置維持不變。')}</p>
         </aside>}
       </div>

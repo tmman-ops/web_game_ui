@@ -3,7 +3,7 @@
 
 import { useMemo } from 'react';
 import { useI18n, type Locale } from '../i18n';
-import type { BattleSide, CountryLike, Gate, TroopType } from './types';
+import type { Army, BattleSide, CountryLike, Gate, TroopType } from './types';
 
 const en = {
   title: 'Mock combat sandbox',
@@ -287,6 +287,7 @@ export interface BattleLabels {
   side: (side: BattleSide) => string;
   country: (country: CountryLike | undefined) => string;
   gate: (gate: Gate) => string;
+  armyName: (army: Army) => string;
   num: (n: number) => string;
 }
 
@@ -298,6 +299,13 @@ export function makeBattleLabels(locale: Locale): BattleLabels {
   return {
     locale,
     t,
+    armyName: (a) => {
+      if (locale !== 'zh-Hant') return a.name;
+      if (a.nameZh) return a.nameZh;
+      const neutral = /^Neutral (NORMAL|Normal|COMMAND|Command|ELITE|Elite) (\d+)$/.exec(a.name);
+      if (neutral) return `中立${neutral[1].toUpperCase() === 'COMMAND' ? '統帥' : neutral[1].toUpperCase() === 'ELITE' ? '精銳' : '守軍'} ${neutral[2]}`;
+      return a.name;
+    },
     troop: (type) => t(type),
     side: (side) => t(side),
     country: (c) => (c ? (locale === 'zh-Hant' ? c.nameZh || c.name : c.name || c.nameZh) : '—'),

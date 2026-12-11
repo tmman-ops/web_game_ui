@@ -3,8 +3,8 @@ import type { City, World } from '../api';
 import { useI18n } from '../i18n';
 
 /** City navigation scene; decorative buildings never imply unimplemented actions. */
-export function CityInterior({ city, world, hasLand, onOutside, onLand, onTavern }: {
-  city: City; world: World; hasLand: boolean; onOutside: () => void; onLand: () => void; onTavern: () => void;
+export function CityInterior({ city, world, hasLand, defenseLevel, onOutside, onLand, onTavern, onDefense }: {
+  city: City; world: World; hasLand: boolean; defenseLevel?: number; onOutside: () => void; onLand: () => void; onTavern: () => void; onDefense: () => void;
 }) {
   const { locale, cityName } = useI18n();
   const zh = locale !== 'en';
@@ -15,6 +15,7 @@ export function CityInterior({ city, world, hasLand, onOutside, onLand, onTavern
       <span>{country ? (zh ? country.nameZh : country.name) : zh ? '中立城池' : 'Neutral city'}</span>
       <span>{city.multiplier * 100}% {zh ? '資源產量' : 'production'}</span>
       <span>{roads} {zh ? '條對外道路' : 'connecting roads'}</span>
+      {defenseLevel !== undefined && <span>{zh ? '城防等級' : 'Defense level'} {defenseLevel}</span>}
       {city.battleActive && <strong role="status">🔥 {zh ? '城外戰鬥中' : 'Battle outside'}</strong>}
     </div>
     <div className="city-interior__scene">
@@ -74,6 +75,7 @@ export function CityInterior({ city, world, hasLand, onOutside, onLand, onTavern
           <circle cx="553" cy="365" r="7"/><path d="M548 373h10l4 16h-18z" fill="#b87e63"/>
         </g>
       </svg>
+      <button className="city-destination city-destination--defense" onClick={onDefense}><strong>{zh ? '城牆' : 'City wall'} · {zh ? '等級' : 'Level'} {defenseLevel ?? '…'} ↗</strong><span>{zh ? '城防建設 · 捐款' : 'City defense · Donate'}</span></button>
       <div className="city-interior__title"><span>{zh ? '城內巡覽' : 'WITHIN THE WALLS'}</span><h2>{cityName(city)}</h2><p>{zh ? '從廣場前往領地，或經城門到達城外。' : 'Visit your estate, or pass through the gate to the field.'}</p></div>
       <button className="city-destination city-destination--land" onClick={onLand}><strong>{zh ? '我的領地' : 'My land'} ↗</strong><span>{hasLand ? (zh ? '建造 · 資源 · 訓練' : 'Build · Resources · Training') : (zh ? '查看領地選項' : 'View land options')}</span></button>
       <button className="city-destination city-destination--tavern" onClick={onTavern}><strong>{zh ? '酒館' : 'Tavern'} ↗</strong><span>{zh ? '招募將領' : 'Recruit a leader'}</span></button>

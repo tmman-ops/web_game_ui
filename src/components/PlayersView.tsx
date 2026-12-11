@@ -65,14 +65,18 @@ export function PlayersView({ myCountry, isAdmin }: { myCountry: string | null; 
   const [expanded, setExpanded] = useState<string | null>(null);
 
   useEffect(() => {
-    request<PlayerSummary[]>('GET', '/api/players')
-      .then(setPlayers)
-      .catch((e: unknown) => setError(String(e)));
+    let active = true;
+    const load = () => request<PlayerSummary[]>('GET', '/api/players')
+      .then(next => { if (active) { setPlayers(next); setError(null); } })
+      .catch((e: unknown) => { if (active) setError(String(e)); });
+    void load();
+    const timer = window.setInterval(load, 30_000);
     if (isAdmin) {
       request<PlayerDetail[]>('GET', '/api/admin/players/detail')
         .then(setDetails)
         .catch(() => setDetails(null));
     }
+    return () => { active = false; window.clearInterval(timer); };
   }, [isAdmin]);
 
   const shown = tab === 'country' && myCountry

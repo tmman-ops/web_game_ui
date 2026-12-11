@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError, setCsrfToken, type Catalog, type Me, type Session, type World } from './api';
+import { api, request, ApiError, setCsrfToken, type Catalog, type Me, type Session, type World } from './api';
 
 const POLL_MS = 10_000;
 const WORLD_EVERY = 3; // refresh the public map every third poll (~30 s)
@@ -7,6 +7,7 @@ const WORLD_EVERY = 3; // refresh the public map every third poll (~30 s)
 export type ActionResult = { ok: true; me: Me } | { ok: false; error: unknown };
 
 export interface GameState {
+  needsCountry: boolean;
   session: Session | null;
   bootError: unknown;
   world: World | null;
@@ -43,6 +44,7 @@ function useStableState<T>(initial: T) {
 }
 
 export function useGame(): GameState {
+  const [needsCountry,setNeedsCountry]=useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [bootError, setBootError] = useState<unknown>(null);
   const [world, setWorld] = useStableState<World | null>(null);
@@ -104,10 +106,18 @@ export function useGame(): GameState {
       const next = await api.me();
       if (revision !== privateRevision.current) return true;
       setMe(next);
+      setNeedsCountry(false);
       setMeError(null);
       return true;
     } catch (err) {
       if (revision !== privateRevision.current) return true;
+      if(err instanceof ApiError&&err.status===404){
+        try {
+          const enrollment=await request<{needsCountry:boolean}>('GET','/api/season/enrollment');
+          if(revision!==privateRevision.current)return true;
+          if(enrollment.needsCountry){setMe(null);setNeedsCountry(true);setMeError(null);return true;}
+        } catch { /* report the original failure */ }
+      }
       if (err instanceof ApiError && err.status === 401) {
         // Session expired elsewhere: fall back to an anonymous session.
         try {
@@ -238,6 +248,7 @@ export function useGame(): GameState {
     privateRevision.current += 1;
     setMe(null);
     setMeError(null);
+    setNeedsCountry(false);
     try {
       await loadSession();
     } catch (err) {
@@ -281,6 +292,7 @@ export function useGame(): GameState {
   );
 
   return {
+    needsCountry,
     session,
     bootError,
     world,

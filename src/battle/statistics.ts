@@ -1,6 +1,6 @@
 import { totalSoldiers } from './presentation';
 import type { Army, BattleState } from './types';
-export type StatisticsState = Pick<BattleState, 'round' | 'pending' | 'log'> & { armies: readonly Army[] };
+export type StatisticsState = Pick<BattleState, 'round' | 'pending' | 'log' | 'completedRounds'> & { armies: readonly Army[] };
 
 export interface BattleStatistics {
   countryId: string;

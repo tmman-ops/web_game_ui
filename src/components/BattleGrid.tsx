@@ -35,6 +35,7 @@ export interface BattleAnimation {
 
 export interface BattleGridProps {
   armies: readonly Army[];
+  viewerPlayerId?: string;
   countries?: readonly CountryLike[];
   /** Perimeter route gates. Defaults to DEFAULT_GATES; pass [] for none. */
   gates?: readonly Gate[];
@@ -55,7 +56,9 @@ export interface BattleGridProps {
 
 const cellKey = (x: number, y: number) => `${x},${y}`;
 
-function shortCount(n: number): string {
+function shortCount(n: number, chinese: boolean): string {
+  if (chinese && n >= 10_000) return `${(n / 10_000).toFixed(1).replace(/\.0$/, '')}萬`;
+  if (chinese) return String(n);
   if (n >= 10_000) return `${Math.round(n / 1000)}k`;
   if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
   return String(n);
@@ -75,6 +78,7 @@ interface Stack {
 
 export function BattleGrid({
   armies,
+  viewerPlayerId,
   countries = [],
   gates = DEFAULT_GATES,
   selectedArmyId = null,
@@ -100,7 +104,9 @@ export function BattleGrid({
     for (const a of armies) {
       const ck = cellKey(a.x, a.y);
       byCell.set(ck, [...(byCell.get(ck) ?? []), a]);
-      const gk = `${ck}|${a.countryId}`;
+      // Moving armies keep their own count, even when the server snapshot puts them at an occupied destination.
+      const moving = animation?.kind === 'move' && animation.armyId === a.id;
+      const gk = moving ? `moving:${a.id}` : `${ck}|${a.countryId}|${viewerPlayerId && a.ownerId === viewerPlayerId ? 'own' : 'other'}`;
       groups.set(gk, [...(groups.get(gk) ?? []), a]);
     }
     const prefer = [animation?.armyId, animation?.targetId, selectedArmyId];
@@ -109,7 +115,7 @@ export function BattleGrid({
       return { key, x: rep.x, y: rep.y, armies: list, rep };
     });
     return { byCell, stacks };
-  }, [armies, animation, selectedArmyId]);
+  }, [armies, animation, selectedArmyId, viewerPlayerId]);
 
   const gateByCell = useMemo(() => new Map(gates.map((g) => [cellKey(g.x, g.y), g])), [gates]);
   const highlighted = useMemo(() => new Set(highlightCells.map((c) => cellKey(c.x, c.y))), [highlightCells]);
@@ -118,7 +124,7 @@ export function BattleGrid({
 
   const countryName = (id: string) => L.country(countryById.get(id)) || id;
   const describeArmy = (a: Army) =>
-    a.strengthHidden ? `${a.name} (${countryName(a.countryId)}, ${L.troop(a.type)}, ?)` : `${a.name} (${countryName(a.countryId)}, ${L.troop(a.type)}, ${L.num(totalSoldiers(a))} ${L.t('soldiers')}${
+    a.strengthHidden ? `${L.armyName(a)} (${countryName(a.countryId)}, ${L.troop(a.type)}, ?)` : `${L.armyName(a)} (${countryName(a.countryId)}, ${L.troop(a.type)}, ${L.num(totalSoldiers(a))} ${L.t('soldiers')}${
       a.foodDepleted ? `, ${L.t('noFood')}` : ''
     }); ${L.t('slotsShort')}: ${Array.from({ length: 5 }, (_, i) => a.slots[i]?.count ?? 0).join(' / ')}`;
 
@@ -234,9 +240,6 @@ export function BattleGrid({
           ))}
 
           <div className="bgrid__layer" aria-hidden="true">
-            {animation?.kind === 'move' && animation.path && <svg className="bgrid__path" viewBox="0 0 25 25">
-              <polyline points={animation.path.map(p => `${p.x + 0.5},${p.y + 0.5}`).join(' ')} />
-            </svg>}
             <div className="bgrid__city" style={{ '--x': CITY_CENTER.x, '--y': CITY_CENTER.y } as CSSProperties}>
               <CityIcon />
             </div>
@@ -253,6 +256,7 @@ export function BattleGrid({
                 attacker={attacker}
                 target={target}
                 selected={selectedStack?.key === stack.key}
+                own={!!viewerPlayerId && stack.rep.ownerId === viewerPlayerId}
               />
             ))}
             {attacker && target && attacker.type === 'ARCHER' && (
@@ -293,7 +297,7 @@ export function BattleGrid({
               disabled={!onSelectArmy}
             >
               <span className="bgrid__swatch" style={{ background: a.color }} />
-              {a.name} · {L.troop(a.type)} · {a.strengthHidden ? '?' : L.num(totalSoldiers(a))}
+              {L.armyName(a)} · {L.troop(a.type)} · {a.strengthHidden ? '?' : L.num(totalSoldiers(a))}
             </button>
           ))}
         </div>
@@ -308,9 +312,11 @@ interface UnitProps {
   attacker?: Army;
   target?: Army;
   selected: boolean;
+  own: boolean;
 }
 
-function Unit({ stack, animation, attacker, target, selected }: UnitProps) {
+function Unit({ stack, animation, attacker, target, selected, own }: UnitProps) {
+  const { locale } = useBattleLabels();
   const { rep, armies } = stack;
   const isAttacker = attacker?.id === rep.id;
   const isTarget = target?.id === rep.id;
@@ -335,6 +341,7 @@ function Unit({ stack, animation, attacker, target, selected }: UnitProps) {
   }
 
   const classes = ['bunit', `bunit--${rep.type}`];
+  if (own) classes.push('bunit--own');
   if (rep.x < 2) classes.push('bunit--left-edge');
   if (rep.x > GRID_SIZE - 3) classes.push('bunit--right-edge');
   if (rep.y < 2) classes.push('bunit--top-edge');
@@ -360,8 +367,8 @@ function Unit({ stack, animation, attacker, target, selected }: UnitProps) {
         </div>
       </div>
       <span className="bunit__count">
-        <svg className="bunit__flag" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 11V1" stroke="white" /><path d="M3 1H11L8 4L11 7H3Z" fill={rep.color} stroke="white" strokeWidth=".6" /></svg>
-        {rep.strengthHidden ? '?' : shortCount(total)}
+        <svg className="bunit__flag" data-own={own} viewBox="0 0 12 12" aria-hidden="true"><path d="M2 11V1" stroke="white" /><path d="M3 1H11L8 4L11 7H3Z" fill={own ? '#16a34a' : rep.color} stroke="white" strokeWidth=".6" /></svg>
+        {rep.strengthHidden ? '?' : shortCount(total, locale === 'zh-Hant')}
       </span>
       {rep.foodDepleted && <span className="bunit__nofood-icon" />}
       {isTarget && animation?.kills !== undefined && (

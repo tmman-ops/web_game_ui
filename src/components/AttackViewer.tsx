@@ -19,10 +19,12 @@ export function AttackViewer({ event, armies, durationMs, paused = false, isPlay
     return <section className={`duel__side ${attacking ? 'duel__attacker' : 'duel__defender'}`}
       aria-label={L.t(attacking ? 'strikingArmy' : 'receivingArmy')} style={{ '--c': army.color } as CSSProperties}>
       <header className="duel__leader">
-        <span className="duel__crest" aria-hidden="true">{army.name.slice(0, 1)}</span>
+        <span className="duel__crest" aria-hidden="true">{L.armyName(army).slice(0, 1)}</span>
         <div><small>{L.t(attacking ? 'strikingArmy' : 'receivingArmy')} · {L.t('leader')}</small>
-          <h3>{army.name}</h3>
+          <h3>{L.armyName(army)}<span className="duel__rarity">{L.t('tier')} {army.leaderRarity ?? '—'}</span></h3>
+          <p>{L.t('player')}: {army.ownerName ?? army.ownerId ?? L.t('garrison')}</p>
           <p>{L.t('attack')} <b>{army.attack}</b> · {L.t('speedStat')} <b>{army.speed}</b> · {L.t('leadership')} <b>{army.leadership}</b></p>
+          <p>{L.t('food')}: <b>{L.num(army.food)}</b></p>
         </div>
       </header>
       <ol className="duel__slots" aria-label={L.t('slots')}>

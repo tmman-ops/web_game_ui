@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, LAND_RESOURCES, RESOURCE_KEYS, type Catalog, type CatalogBuilding, type CatalogRules, type City, type Job, type Land, type Me, type Route } from '../api';
+import { api, request, LAND_RESOURCES, RESOURCE_KEYS, type Catalog, type CatalogBuilding, type CatalogRules, type City, type Job, type Land, type Me, type Route } from '../api';
 import { useI18n } from '../i18n';
 import { BuildingThumb } from '../art/buildings';
 import { ResourceIcon, UnitIcon } from '../art/icons';
@@ -48,6 +48,7 @@ export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, 
   const { t, cityName, locale } = useI18n();
   const [slot, setSlot] = useState<number | null>(null);
   const [trainingType, setTrainingType] = useState<string | null>(null);
+  const [abandonError,setAbandonError]=useState('');
   const jobs = jobsOf(me);
   const pending = useMemo(() => {
     const map = new Map<number, number>();
@@ -95,6 +96,11 @@ export function LandsView({ me, catalog, cities, land, onSelectLand, act, busy, 
         </div>
         {!hidePicker && <LandPicker lands={me.lands} cities={cities} selectedId={land.id} onSelect={onSelectLand} max={catalog.maxLands} />}
       </div>
+        <section><button className="btn" disabled={busy||land.soldiers.some(s=>s.count>0)||jobs.some(j=>j.landId===land.id||j.targetLandId===land.id)} onClick={async()=>{
+          if(!window.confirm(locale==='en'?'Abandon this land permanently? All buildings and stored resources will be lost.':'永久放棄此領地？所有建築及庫存資源將會消失。'))return;
+          const result=await act(()=>request<Me>('POST',`/api/lands/${land.id}/abandon`));
+          if(!result.ok)setAbandonError(locale==='en'?'Unable to abandon this land. Check soldiers, jobs and battles.':'無法放棄領地，請檢查預備兵、工作及戰鬥狀態。');
+        }}>{locale==='en'?'Abandon land':'放棄領地'}</button>{abandonError&&<p role="alert">{abandonError}</p>}</section>
       <div className="lands-layout">
         <div className="lands-main">
           <div className="board-frame">

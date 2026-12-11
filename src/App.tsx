@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { api, type Land } from './api';
+import { api, request, type Land } from './api';
 import { useI18n } from './i18n';
 import { useGame } from './useGame';
 import { countryColors } from './theme';
@@ -17,9 +17,10 @@ import { AiStatusView } from './components/AiStatusView';
 import { AlliancesView } from './components/AlliancesView';
 import { CityView } from './components/CityView';
 import { ReportsView } from './components/ReportsView';
+import { RankingsView } from './components/RankingsView';
 import type { Army, Gate } from './battle/types';
 
-const VIEWS: View[] = ['world', 'lands', 'profile', 'barracks', 'city', 'sandbox', 'admin', 'players', 'ai', 'alliances', 'reports', 'allianceStatus'];
+const VIEWS: View[] = ['world', 'lands', 'profile', 'barracks', 'city', 'sandbox', 'admin', 'players', 'ai', 'alliances', 'reports', 'allianceStatus', 'rankings'];
 
 function viewFromHash(): View {
   const h = window.location.hash.replace(/^#\/?/, '');
@@ -31,6 +32,7 @@ function viewFromHash(): View {
 export function App() {
   const { t, error, locale } = useI18n();
   const [landError, setLandError] = useState('');
+  const [joining,setJoining]=useState(false);
   const game = useGame();
   const { session, world, me, catalog } = game;
   const [view, setViewState] = useState<View>(viewFromHash);
@@ -141,7 +143,7 @@ export function App() {
       />
       <Sidebar view={view} onNavigate={setView} authenticated={authenticated} admin={session.user?.admin} world={world} onSignIn={signIn} />
       <main className="main" id="main">
-        {authenticated && !me && game.meError ? (
+        {authenticated && game.needsCountry ? <section className="page"><h1>{locale==='en'?'Choose your country for the new season':'選擇新賽季所屬國家'}</h1><p role="alert">{landError}</p><div className="alliance-actions">{world?.countries.filter(c=>c.cityCount>0).map(c=><button className="btn" key={c.id} disabled={joining} onClick={async()=>{setJoining(true);setLandError('');try{await request('POST','/api/season/join',{countryId:c.id});window.location.reload();}catch(e){setLandError(error(e));setJoining(false);}}}>{locale==='en'?c.name:c.nameZh}</button>)}</div></section> : authenticated && !me && game.meError ? (
           <div className="page">
             <ErrorBlock message={error(game.meError)} onRetry={game.refreshNow} />
           </div>
@@ -194,6 +196,8 @@ export function App() {
           <AiStatusView />
         ) : view === 'players' ? (
           <PlayersView myCountry={me?.player.countryId ?? null} isAdmin={session?.user?.admin} />
+        ) : view === 'rankings' ? (
+          <RankingsView world={world} />
         ) : view === 'lands' ? (
           <LandsView me={me} catalog={catalog} cities={cities} land={land} routes={world?.routes} onJobDue={game.refreshNow} onSelectLand={setLandId} act={game.act} busy={game.busy} onOpenWorld={() => setView('world')} />
         ) : view === 'profile' ? (

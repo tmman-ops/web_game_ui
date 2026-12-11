@@ -29,6 +29,7 @@
 .city-destination:focus-visible { outline: 3px solid #2f7fd8; outline-offset: 4px; }
 .city-destination--land { left: 12%; bottom: 11%; }
 .city-destination--outside { right: 11%; bottom: 5%; }
+.city-destination--defense { left: 4%; top: 43%; }
 .city-interior__foot { margin: 0; padding: 14px 24px; font-size: 12px; color: #6f6a58; }
 @media (max-width: 700px) {
   .city-interior__summary { padding: 14px; gap: 10px 16px; }

@@ -30,9 +30,12 @@ export type ArmyClassification = 'DEFENDER' | 'ATTACKER' | 'NEUTRAL';
 export interface Army {
   id: string;
   name: string;
+  nameZh?: string | null;
+  leaderRarity?: string | null;
   countryId: string;
   /** Player identity for result aggregation; null/absent represents a garrison. */
   ownerId?: string | null;
+  ownerName?: string | null;
   /** Country identifying colour (cloth, capes, shields, horse coverings). */
   color: string;
   type: TroopType;
@@ -77,6 +80,7 @@ export type TierValues = [number, number, number, number];
 export interface CombatSettings {
   /** Defending side = armies of this country. Every other country attacks. */
   defenderCountryId: string;
+  cityDefenseLevel?: number;
   /** Damage dealt per attacking soldier, by attacker tier (1–4). */
   tierAttack: TierValues;
   /** Hit points per soldier, by defender tier (1–4). */
@@ -156,6 +160,7 @@ export type BattleEvent =
 export type BattleEventKind = BattleEvent['kind'];
 
 export interface BattleState {
+  completedRounds?: { round: number; countries: { countryId: string; committed: number; survivors: number; roundLosses: number; roundKills: number }[] }[];
   settings: Readonly<CombatSettings>;
   /** 0 before the first round starts. */
   round: number;

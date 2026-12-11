@@ -26,7 +26,7 @@ export function BattleResults({ roster, battle, countries }: {
         <tbody>{rows.map(r => {
           const country = countries.find(c => c.id === r.countryId);
           return <tr key={JSON.stringify([r.countryId, r.ownerId])}>
-            <th scope="row">{players ? r.ownerId ?? L.t('garrison') : L.country(country)}</th>
+            <th scope="row">{players ? roster.find(a => a.ownerId === r.ownerId)?.ownerName ?? r.ownerId ?? L.t('garrison') : L.country(country)}</th>
             {players && <td>{L.country(country)}</td>}
             {metrics.map(key => <td key={key}>{L.num(r[key])}</td>)}
           </tr>;

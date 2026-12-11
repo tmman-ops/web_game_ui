@@ -19,6 +19,7 @@ export interface CityArmy extends Omit<Army, 'classification'> {
   arrivesAt: string | null;
 }
 export interface Battlefield { cityId: string; size: number; mode: string; gates: Gate[]; armies: CityArmy[]; foodPerSoldier: number }
+export interface CityDefense { level: number; donations: number; nextThreshold: number; attackPercent: number; defensePercent: number; garrisonReadyAt: string | null; battleActive: boolean; countryId: string | null }
 export interface Formation { landId: string; leaderId: string; type: string; slots: ArmySlot[]; food: number; x: number; y: number }
 export interface AttackPlan { arrivesAt: string; departures: { armyId: string; departsAt: string; arrivesAt: string }[] }
 
@@ -345,6 +346,8 @@ export const api = {
   adminBalance: () => request<BalanceEnvelope>('GET', '/api/admin/balance'),
   publishBalance: (envelope: BalanceEnvelope) => request<BalanceEnvelope>('POST', '/api/admin/balance', envelope),
   battlefield: (cityId: string) => request<Battlefield>('GET', `/api/cities/${encodeURIComponent(cityId)}/battlefield`),
+  cityDefense: (cityId: string) => request<CityDefense>('GET', `/api/cities/${encodeURIComponent(cityId)}/defense`),
+  donate: (cityId: string, amount: number) => request<CityDefense>('POST', `/api/cities/${encodeURIComponent(cityId)}/donations`, { amount }),
   battle: (cityId: string) => request<{ battle: LiveBattle | null }>('GET', `/api/cities/${encodeURIComponent(cityId)}/battle`).then(r => r.battle),
   armies: () => request<CityArmy[]>('GET', '/api/armies'),
   formArmy: (formation: Formation) => request<CityArmy[]>('POST', '/api/armies', formation),

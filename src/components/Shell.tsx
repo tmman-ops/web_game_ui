@@ -5,7 +5,7 @@ import { BrandMark, NavIcon, ResourceIcon, UiIcon } from '../art/icons';
 import { totalMoneyRate } from '../economy';
 import { resourceLabelKey } from './common';
 
-export type View = 'world' | 'lands' | 'profile' | 'barracks' | 'city' | 'sandbox' | 'admin' | 'players' | 'ai' | 'alliances' | 'reports' | 'allianceStatus';
+export type View = 'world' | 'lands' | 'profile' | 'barracks' | 'city' | 'sandbox' | 'admin' | 'players' | 'ai' | 'alliances' | 'reports' | 'allianceStatus' | 'rankings';
 
 interface TopBarProps {
   session: Session;
@@ -130,7 +130,7 @@ export function TopBar({ session, me, land, cities, offline, syncing, lastSync, 
   );
 }
 
-const NAV: View[] = ['world', 'lands', 'profile', 'players', 'alliances', 'reports', 'sandbox'];
+const NAV: View[] = ['world', 'lands', 'profile', 'players', 'alliances', 'rankings', 'reports', 'sandbox'];
 
 export function Sidebar({ view, onNavigate, authenticated, admin, world, onSignIn }: { view: View; onNavigate: (v: View) => void; authenticated: boolean; admin?: boolean; world: World | null; onSignIn: () => void }) {
   const { t, date } = useI18n();
@@ -148,7 +148,7 @@ export function Sidebar({ view, onNavigate, authenticated, admin, world, onSignI
                 onClick={() => (locked ? onSignIn() : onNavigate(v))}
                 title={locked ? t('city.reasonGuest') : undefined}
               >
-                <NavIcon kind={v === 'profile' || v === 'admin' || v === 'players' || v === 'ai' || v === 'alliances' || v === 'reports' || v === 'allianceStatus' ? 'leaders' : v === 'sandbox' ? 'barracks' : v === 'city' ? 'world' : v} />
+                <NavIcon kind={v === 'profile' || v === 'admin' || v === 'players' || v === 'ai' || v === 'alliances' || v === 'reports' || v === 'allianceStatus' || v === 'rankings' ? 'leaders' : v === 'sandbox' ? 'barracks' : v === 'city' ? 'world' : v} />
                 <span>{t(`nav.${v}`)}</span>
                 {locked && <UiIcon kind="lock" size={12} className="nav-item__lock" />}
               </button>

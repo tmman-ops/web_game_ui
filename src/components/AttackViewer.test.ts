@@ -8,7 +8,8 @@ import { AttackViewer } from './AttackViewer';
 it('mirrors only the defending display while keeping the front target and acting slot identities', () => {
   const armies: Army[] = ['defender', 'attacker'].map((id, index) => ({
     id, countryId: id, name: id, color: '#345678', type: 'INFANTRY',
-    x: index, y: 0, attack: 50, speed: 40 + index * 20, leadership: 50, food: 1000,
+    leaderRarity: index === 0 ? 'B' : 'A',
+    x: index, y: 0, attack: 50, speed: 40 + index * 20, leadership: 50, food: index===0?567:123,
     slots: (index === 0 ? [0, 0, 33, 44, 55] : [11, 22, 33, 44, 55]).map(count => ({ tier: 1, count })),
   }));
   const event: Extract<BattleEvent, { kind: 'ATTACK' }> = {
@@ -27,5 +28,8 @@ it('mirrors only the defending display while keeping the front target and acting
   expect([...html.matchAll(/data-slot="(\d)" data-active="true"/g)].map(m => Number(m[1])))
     .toEqual([3, 3]);
   expect([...html.matchAll(/class="duel__empty"/g)]).toHaveLength(2);
+  expect([...html.matchAll(/class="duel__rarity">[^<]* ([AB])<\/span>/g)].map(m => m[1])).toEqual(['B', 'A']);
+  expect(html).toContain('<b>567</b>');
+  expect(html).toContain('<b>123</b>');
   expect(JSON.stringify(frame.armies)).toBe(before);
 });

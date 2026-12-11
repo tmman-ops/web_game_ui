@@ -6,6 +6,8 @@ import { api, ApiError, type BalanceEnvelope } from '../api';
 import { useI18n } from '../i18n';
 import { UiIcon } from '../art/icons';
 import { ErrorBlock, Loading } from './common';
+import { ManagementPanel } from './ManagementPanel';
+import { SeasonPanel } from './SeasonPanel';
 
 export type BalancePath = (string | number)[];
 
@@ -171,6 +173,8 @@ export function AdminView({ onPublished }: Props) {
   return (
     <div className="page page--admin">
       {head}
+      <ManagementPanel />
+      <SeasonPanel />
       <div className="admin-notice" role="note">
         <UiIcon kind="clock" size={16} />
         <p>{t('admin.notice')}</p>

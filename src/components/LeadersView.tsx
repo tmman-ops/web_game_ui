@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Catalog, type City, type Leader, type Me } from '../api';
+import { api, request, type Catalog, type City, type CityArmy, type Leader, type Me } from '../api';
 import { useI18n } from '../i18n';
 import { ResourceIcon, UiIcon } from '../art/icons';
 import { attackMultiplier, cooldownRemaining, soldierCapacity } from '../economy';
@@ -21,6 +21,33 @@ export function LeadersView({ me, catalog, cities, act, busy, recruitCityId }: P
   const [feedback, setFeedback] = useFeedback();
   const now = useNow();
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
+  const [armies, setArmies] = useState<CityArmy[] | null>(null);
+  const [locationError, setLocationError] = useState(false);
+  useEffect(() => {
+    if (!me || recruitCityId) return;
+    let active = true;
+    const load = () => api.armies().then(next => { if (active) { setArmies(next); setLocationError(false); } })
+      .catch(() => { if (active) setLocationError(true); });
+    void load();
+    const timer = window.setInterval(load, 3000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [me?.player.id, recruitCityId]);
+  const location = (leader: Leader) => {
+    const say = (en: string, zh: string) => locale === 'en' ? en : zh;
+    if (locationError) return say('Location unavailable', '無法取得位置');
+    if (!armies) return say('Loading location…', '正在載入位置…');
+    const army = armies.find(a => a.leaderId === leader.id);
+    if (!army) return say('Available · can form an army in any of your lands', '待命 · 可在任一自有領地編成軍隊');
+    const city = cities.get(army.cityId);
+    const from = city ? cityName(city) : army.cityId;
+    if (army.destinationCityId && army.arrivesAt) {
+      const target = cities.get(army.destinationCityId);
+      const to = target ? cityName(target) : army.destinationCityId;
+      const waiting = army.departsAt && Date.parse(army.departsAt) > now;
+      return `${say(waiting ? 'Awaiting departure' : 'Marching', waiting ? '等待出發' : '行軍中')} · ${from} → ${to} · ${say('Arrival', '抵達')} ${new Date(army.arrivesAt).toLocaleTimeString(locale === 'en' ? 'en-US' : 'zh-TW')}`;
+    }
+    return `${city?.battleActive ? say('In battle', '戰鬥中') : army.arrivesAt ? say('Moving inside city', '城內移動中') : say('Stationed', '駐守')} · ${from}`;
+  };
   const recruitCities = useMemo(() => {
     if (!me) return [];
     return [...cities.values()].filter(c => c.id === recruitCityId && c.countryId === me.player.countryId);
@@ -126,10 +153,15 @@ export function LeadersView({ me, catalog, cities, act, busy, recruitCityId }: P
       ) : (
         <ul className="leader-grid">
           {sorted.map((l) => (
-            <LeaderCard key={l.id} leader={l} isNew={newIds.has(l.id)} />
+            <LeaderCard key={l.id} leader={l} isNew={newIds.has(l.id)} location={location(l)} dismiss={async()=>{
+              if(!window.confirm(locale==='en'?`Permanently dismiss ${leaderName(l)}?`:`永久解僱 ${leaderName(l)}？`))return;
+              const result=await act(()=>request<Me>('POST',`/api/leaders/${l.id}/dismiss`));
+              if(!result.ok)setFeedback({kind:'error',text:error(result.error)});
+            }} disabled={busy||!armies||armies.some(a=>a.leaderId===l.id)} />
           ))}
         </ul>
       ))}
+      {!recruitCityId && <FeedbackLine feedback={feedback} onDismiss={()=>setFeedback(null)} />}
     </div>
   );
 }
@@ -139,7 +171,7 @@ function rarityRank(r: string) {
   return i === -1 ? RARITY_ORDER.length : i;
 }
 
-function LeaderCard({ leader, isNew }: { leader: Leader; isNew: boolean }) {
+function LeaderCard({ leader, isNew, location, dismiss, disabled }: { leader: Leader; isNew: boolean; location: string; dismiss:()=>void; disabled:boolean }) {
   const { t, num, leaderName, locale } = useI18n();
   const color = RARITY_COLORS[leader.rarity.toUpperCase()] ?? '#7d7466';
   const ref = useRef<HTMLLIElement | null>(null);
@@ -166,9 +198,11 @@ function LeaderCard({ leader, isNew }: { leader: Leader; isNew: boolean }) {
         {isNew && <span className="tag tag--new">{t('leaders.new')}</span>}
       </div>
       <p className="hint" style={{ padding: '0 16px' }}>
+        <strong>{location}</strong><br />
         {locale === 'en' ? 'Kills / next level' : '擊殺／下級門檻'}: {num(leader.kills)} / {num(leader.nextLevelKills)}
         <br />{locale === 'en' ? 'All three abilities grow on level-up. Fractional growth accumulates across levels.' : '升級時三項能力均會成長，小數成長會跨等級累計。'}
       </p>
+      <button className="btn" disabled={disabled} onClick={dismiss}>{locale==='en'?'Dismiss leader':'解僱將領'}</button>
       <dl className="leader-stats">
         {stats.map((s) => (
           <div key={s.key} className="leader-stat">

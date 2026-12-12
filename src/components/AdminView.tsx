@@ -197,6 +197,7 @@ export function AdminView({ onPublished }: Props) {
               <h2 className="admin-section__title">
                 <FieldLabel name={k} /> <code>{k}</code>
               </h2>
+              {k === 'combat' && <p className="hint">{t('admin.combatNotice')}</p>}
               <Group value={v} path={[k]} drafts={drafts} invalid={invalid} onChange={setDraft} />
             </section>
           ))}

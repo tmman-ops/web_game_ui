@@ -61,6 +61,7 @@ export function AlliancesView({ me, world, admin = false }: { me: Me | null; wor
     'Leader objective; AI members assess readiness independently.': '盟主發布目標，AI 成員自主評估整備狀況。',
     'Visible defenders outweigh the coalition; continue training and production.': '可見守軍強於聯軍，繼續練兵及生產。',
     'No idle army with 500 soldiers, three attacks of food and a reachable deadline.': '沒有同時具備 500 名士兵、三次攻擊糧食且能及時抵達的閒置軍隊。',
+    'No idle army with 500 soldiers, sufficient food (10 rounds; 15 for large battles) and a reachable deadline.': '沒有同時具備 500 名士兵、10 回合糧食（大型戰鬥為 15 回合）且能及時抵達的閒置軍隊。',
     'No idle army with 500 soldiers, sufficient food (10 rounds; 20 for large battles) and a reachable deadline.': '沒有同時具備 500 名士兵、10 回合糧食（大型戰鬥為 20 回合）且能及時抵達的閒置軍隊。',
     'Contribute ready armies; retain reserves or unavailable armies.': '派出整備完成的軍隊，保留預備隊或無法出動的軍隊。',
     'Ready armies committed to the shared objective.': '整備完成的軍隊已投入共同目標。',

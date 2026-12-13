@@ -24,5 +24,14 @@
 .alliance-status--declined { background: #f3dcd6; color: #853e30; }
 .alliance-orders details { padding-top: 12px; overflow-wrap: anywhere; }
 .alliance-orders li { margin: 10px 0; }
+.alliance-filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
+.alliance-filter-bar .field { flex: 1 1 160px; margin: 0; }
+.alliance-order-guide { background: #f6f1e4; border: 1px solid #ded8c7; border-radius: 12px; padding: 14px 16px; margin-bottom: 20px; }
+.alliance-order-guide summary { cursor: pointer; font-weight: 600; }
+.alliance-order-guide ul { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+.alliance-order-guide li { margin: 0; line-height: 1.5; }
+.alliance-order-list { display: grid; gap: 16px; }
+.alliance-activity-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.alliance-activity-link { padding: 4px 10px; font-size: 13px; }
 @media (max-width: 850px) { .alliances-layout { grid-template-columns: 1fr; } .alliance-order-form { grid-template-columns: 1fr 1fr; } .alliance-order-form .hint { grid-column: 1 / -1; } }
 @media (max-width: 480px) { .alliance-card { padding: 16px; } .alliance-order-form { grid-template-columns: 1fr; } .alliance-responses { grid-template-columns: 1fr; } }

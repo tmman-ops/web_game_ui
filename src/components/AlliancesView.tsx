@@ -123,7 +123,15 @@ export function AlliancesView({ me, world, admin = false }: { me: Me | null; wor
         {leader && !meta && order.status === 'ACTIVE' && <button className="btn" disabled={busy} onClick={() => void act(`/api/alliances/${selected}/orders/${order.id}/cancel`)}>{say('Cancel objective', '取消目標')}</button>}</div>
       <p>{say('Expires', '到期')}: {new Date(order.expiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')}</p>
       <p className="hint">{reason(order.reason)}</p>
-      {order.kind === 'DONATE' ? <p>{say('Donate from this city’s inner view. AI members weigh this request at their next economy decision and keep money for recruitment and training. Donations pause during battle.', '請從目標城池的城內頁面捐款。AI 成員會於下一次經濟決策評估此請求，並保留招募與訓練預算。戰鬥期間暫停捐款。')}</p> : responses.length === 0 && <p role="status">{say('Waiting for AI assessment. Human armies are never scheduled automatically.', '等待 AI 評估。人類軍隊不會被自動調動。')}</p>}
+      {order.kind === 'DONATE'
+        ? <p>{say('Donate from this city’s inner view. AI members weigh this request at their next economy decision and keep money for recruitment and training. Donations pause during battle.', '請從目標城池的城內頁面捐款。AI 成員會於下一次經濟決策評估此請求，並保留招募與訓練預算。戰鬥期間暫停捐款。')}</p>
+        : responses.length === 0 && (
+          order.status !== 'ACTIVE'
+            ? <p className="hint">{say('No AI member responses recorded.', '沒有 AI 成員回應紀錄。')}</p>
+            : (!meta && detail && !detail.members.some(m => m.bot))
+              ? <p role="status">{say('No AI members in this alliance. Human armies are never scheduled automatically.', '此聯盟目前沒有 AI 成員。人類軍隊不會被自動調動。')}</p>
+              : <p role="status">{say('Waiting for AI assessment. Human armies are never scheduled automatically.', '等待 AI 評估。人類軍隊不會被自動調動。')}</p>
+        )}
       <div className="alliance-responses">{responses.map(r => <article key={r.userId} className="alliance-response"><div className="alliance-heading"><strong>{r.username}</strong><span className={`alliance-status alliance-status--${r.status.toLowerCase()}`}>{status(r.status)}</span></div>
         <p>{r.committed}/{r.available} {say('armies committed', '支援軍隊')} · {say('Readiness score', '整備評分')} {Math.round(r.score)}</p><p className="hint">{reason(r.reason)}</p></article>)}</div>
       {assignments.length > 0 && <details><summary>{say('Army assignments', '軍隊任務')} ({assignments.length})</summary><ul>{assignments.map(a => <li key={a.armyId}><code>{a.armyId.slice(0, 8)}</code> · {status(a.status)} · {reason(a.reason)}</li>)}</ul></details>}

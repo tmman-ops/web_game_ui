@@ -2,10 +2,11 @@
 // strings, booleans and nulls stay read-only. Publication is optimistic: the revision we
 // loaded is sent back and a 409 means somebody else published first.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, ApiError, type BalanceEnvelope } from '../api';
+import { api, ApiError, type BalanceEnvelope, type World } from '../api';
 import { useI18n } from '../i18n';
 import { UiIcon } from '../art/icons';
 import { ErrorBlock, Loading } from './common';
+import { CountryRelationsPanel } from './CountryRelationsPanel';
 import { ManagementPanel } from './ManagementPanel';
 import { SeasonPanel } from './SeasonPanel';
 
@@ -82,9 +83,10 @@ type PublishState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'conflict' }
 interface Props {
   /** Called after a successful publication, e.g. to reload the public catalogue. */
   onPublished: () => void;
+  world?: World | null;
 }
 
-export function AdminView({ onPublished }: Props) {
+export function AdminView({ onPublished, world = null }: Props) {
   const { t, error } = useI18n();
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [envelope, setEnvelope] = useState<BalanceEnvelope | null>(null);
@@ -175,6 +177,7 @@ export function AdminView({ onPublished }: Props) {
       {head}
       <ManagementPanel />
       <SeasonPanel />
+      <CountryRelationsPanel world={world} />
       <div className="admin-notice" role="note">
         <UiIcon kind="clock" size={16} />
         <p>{t('admin.notice')}</p>

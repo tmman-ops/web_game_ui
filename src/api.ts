@@ -53,6 +53,14 @@ export interface Country {
   playerCount: number;
 }
 
+export interface CountryRelation {
+  countryA: string;
+  countryB: string;
+  score: number;
+  stance: 'WAR' | 'HOSTILE' | 'NEUTRAL' | 'FRIENDLY';
+  updatedAt: string | null;
+}
+
 export interface City {
   id: string;
   name: string;
@@ -345,6 +353,9 @@ export const api = {
     request<Me>('POST', `/api/lands/${encodeURIComponent(landId)}/transfer`, { targetLandId, ...supplies }),
   adminBalance: () => request<BalanceEnvelope>('GET', '/api/admin/balance'),
   publishBalance: (envelope: BalanceEnvelope) => request<BalanceEnvelope>('POST', '/api/admin/balance', envelope),
+  adminRelations: () => request<{ relations: CountryRelation[] }>('GET', '/api/admin/relations'),
+  updateAdminRelation: (countryA: string, countryB: string, score: number) =>
+    request<CountryRelation>('POST', '/api/admin/relations', { countryA, countryB, score }),
   battlefield: (cityId: string) => request<Battlefield>('GET', `/api/cities/${encodeURIComponent(cityId)}/battlefield`),
   cityDefense: (cityId: string) => request<CityDefense>('GET', `/api/cities/${encodeURIComponent(cityId)}/defense`),
   donate: (cityId: string, amount: number) => request<CityDefense>('POST', `/api/cities/${encodeURIComponent(cityId)}/donations`, { amount }),

@@ -148,7 +148,7 @@ export function App() {
             <ErrorBlock message={error(game.meError)} onRetry={game.refreshNow} />
           </div>
         ) : view === 'admin' ? (
-          <AdminView onPublished={game.refreshNow} />
+          <AdminView onPublished={game.refreshNow} world={world} />
         ) : view === 'alliances' ? (
           <AlliancesView me={me} world={world} />
         ) : view === 'allianceStatus' && session.user?.admin ? (

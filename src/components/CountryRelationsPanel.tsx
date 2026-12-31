@@ -133,7 +133,7 @@ export function CountryRelationsPanel({ world }: { world: World | null }) {
                     <button
                       type="button"
                       className="btn btn--small"
-                      disabled={busyKey === key || Number(draft) === rel.score}
+                      disabled={busyKey === key || draft.trim() === '' || Number(draft) === rel.score}
                       onClick={() => void save(rel)}
                     >
                       {busyKey === key ? say('Saving…', '儲存中…') : say('Save', '儲存')}
